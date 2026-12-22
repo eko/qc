@@ -361,7 +361,7 @@ func TestLadderValues(
 	assert.InDelta(t, 3, list[2].Limit, 1e-9)
 	assert.Equal(t, Finding{Level: Info, Code: Calibrated, Index: 1, Limit: ladder.CalibrationTolerance}, list[3])
 	assert.Equal(t, Finding{Level: Warn, Code: BandedRung, Index: 2, Value: 0.5, Limit: quality.BandingThreshold}, list[4])
-	assert.Equal(t, Finding{Level: Warn, Code: RankConflict, Index: 1, Other: 2}, list[5])
+	assert.Equal(t, Finding{Level: Warn, Code: RankConflict, Index: 1, Other: 2, Text: quality.SeriesXPSNRY}, list[5])
 
 	// Banding the source has on most of those frames is the source's.
 	r.Rungs[2].Measured.SourceBandedFrames = 4

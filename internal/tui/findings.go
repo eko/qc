@@ -378,8 +378,9 @@ func ladderLine(
 		return bandedRungLine(f, r)
 	case findings.RankConflict:
 		lo := res.Rungs[f.Other]
-		return findingLine(f.Level, "rungs %d (%dp) and %d (%dp): VMAF ranks %dp higher (%.1f vs %.1f) but XPSNR ranks it lower (%.2f vs %.2f dB)",
-			f.Index+1, r.Height, f.Other+1, lo.Height, r.Height, r.Measured.VMAF, lo.Measured.VMAF, xpsnr(r), xpsnr(lo))
+		return findingLine(f.Level, "rungs %d (%dp) and %d (%dp): VMAF ranks %dp higher (%.1f vs %.1f) but %s",
+			f.Index+1, r.Height, f.Other+1, lo.Height, r.Height, r.Measured.VMAF, lo.Measured.VMAF,
+			quality.DescribeSeries(f.Text).RanksLower(r.Measured.Metrics[f.Text], lo.Measured.Metrics[f.Text]))
 	}
 
 	if text := hdrFindingText(f); text != "" {
@@ -497,13 +498,6 @@ func sourceName(
 	i int,
 ) string {
 	return filepath.Base(res.Sources[i].Info.Path)
-}
-
-// xpsnr is the luma XPSNR of a verified rung, which rank conflicts compare.
-func xpsnr(
-	r ladder.Rung,
-) float64 {
-	return r.Measured.Metrics[quality.SeriesXPSNRY]
 }
 
 // bitsPerMegabit converts bitrates to Mb/s.

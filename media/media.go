@@ -216,6 +216,9 @@ type Packet struct {
 	Duration time.Duration
 	Size     int
 	Keyframe bool
+	// Discard marks a packet decoded but never shown, before the cut of a
+	// video cut without encoding it again.
+	Discard bool
 }
 
 // Interval is a time range [Start, End).

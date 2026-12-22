@@ -252,7 +252,7 @@ func TestLadderSummary(
 				return r
 			},
 			wantCards: [][2]string{
-				{"Rungs", "2"}, {"Top rung", "5.00 Mb/s"}, {"Bottom rung", "1.00 Mb/s"}, {"Probe encodes", "4"}, {"Digest", "50.0%"},
+				{"Rungs", "2"}, {"Top rung", "4.90 Mb/s"}, {"Bottom rung", "1.00 Mb/s"}, {"Probe encodes", "4"}, {"Digest", "50.0%"},
 			},
 			wantFindings: [][2]string{
 				{levelOK, "VMAF 94.6 at 4.90 Mb/s (1080p): target 95 reached"},
@@ -272,7 +272,7 @@ func TestLadderSummary(
 				return r
 			},
 			wantCards: [][2]string{
-				{"Rungs", "2"}, {"Top rung", "5.00 Mb/s"}, {"Bottom rung", "1.00 Mb/s"}, {"Probe encodes", "4"}, {"Digest", "50.0%"},
+				{"Rungs", "2"}, {"Top rung", "4.90 Mb/s"}, {"Bottom rung", "1.00 Mb/s"}, {"Probe encodes", "4"}, {"Digest", "50.0%"},
 			},
 			wantFindings: [][2]string{
 				{levelWarn, "Top rung at VMAF 94.6 (1080p), below the target 97"},

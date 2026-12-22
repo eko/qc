@@ -2,6 +2,7 @@ package ladder
 
 import (
 	"math"
+	"math/rand/v2"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -63,7 +64,7 @@ func TestCurve(
 
 	v, ok = c.VMAFAt(840_896)
 	require.True(t, ok)
-	assert.InDelta(t, 70, v, 0.5, "halfway in log scale between 500k and 1.41M")
+	assert.InDelta(t, 71.1, v, 0.1, "above the chord (70) halfway in log scale: the curve is concave")
 
 	_, ok = c.VMAFAt(8_000_000)
 	assert.False(t, ok, "no extrapolation of quality")
@@ -211,4 +212,43 @@ func TestEnvelopeEdges(
 			assert.Nil(t, Envelope(testCase.curves, testCase.points))
 		})
 	}
+}
+
+func TestCurveIsMonotone(
+	t *testing.T,
+) {
+	rng := rand.New(rand.NewPCG(3, 4))
+
+	for range 200 {
+		var probes []Probe
+		for i := range 2 + rng.IntN(5) {
+			probes = append(probes, Probe{Height: 720, CRF: float64(40 - i), Bitrate: int64(200e3 * math.Exp(3*rng.Float64())), VMAF: 40 + 60*rng.Float64()})
+		}
+
+		c := NewCurve(probes)
+		points := c.Points(100)
+		lo, hi := c.QualityRange()
+
+		for i, p := range points {
+			assert.GreaterOrEqual(t, p[1], lo-1e-9)
+			assert.LessOrEqual(t, p[1], hi+1e-9, "no overshoot")
+
+			if i > 0 {
+				assert.GreaterOrEqual(t, p[1], points[i-1][1]-1e-9)
+			}
+		}
+
+		if hi > lo {
+			vmaf := lo + (hi-lo)*rng.Float64()
+			b, ok := c.BitrateFor(vmaf)
+			require.True(t, ok)
+
+			back, ok := c.VMAFAt(b)
+			require.True(t, ok)
+			assert.InDelta(t, vmaf, back, 1e-6, "BitrateFor inverts VMAFAt")
+		}
+	}
+
+	assert.Nil(t, Curve{}.Points(10))
+	assert.Len(t, NewCurve([]Probe{{Bitrate: 1000, VMAF: 50}}).Points(10), 1)
 }

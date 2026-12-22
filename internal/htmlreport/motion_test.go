@@ -54,7 +54,7 @@ func TestRenderAnalysisMotion(
 			var buf bytes.Buffer
 			require.NoError(t, RenderAnalysis(&buf, testCase.report))
 
-			out := buf.String()
+			out := markup(buf.String())
 			for _, want := range testCase.want {
 				assert.Contains(t, out, want)
 			}

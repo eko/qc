@@ -68,7 +68,7 @@ func TestBuild(
 		{
 			name:   "h264 1080p title sampled into a raw digest",
 			source: sourceReport(1920, 1080, 8, 25, 600),
-			opts:   Options{Codec: "h264"},
+			opts:   Options{Codec: "h264", Probing: ProbingFixed},
 			check: func(t *testing.T, res *Result, lab *fakeLab) {
 				assert.Equal(t, "h264", res.Codec.Name)
 				assert.Equal(t, "fast", res.Preset)
@@ -163,7 +163,7 @@ func TestBuild(
 		{
 			name:   "skip verify",
 			source: sourceReport(1280, 720, 8, 30, 120),
-			opts:   Options{Codec: "hevc", SkipVerify: true, Preset: "ultrafast", Heights: []int{1080, 720, 720, 360}},
+			opts:   Options{Probing: ProbingFixed, Codec: "hevc", SkipVerify: true, Preset: "ultrafast", Heights: []int{1080, 720, 720, 360}},
 			check: func(t *testing.T, res *Result, lab *fakeLab) {
 				assert.Equal(t, "ultrafast", res.Preset)
 				require.Len(t, res.Probes, 7, "1080 is above the source, 720 is listed twice, plus the extra probe")
@@ -537,7 +537,7 @@ func TestOptionsWithDefaults(
 				Preset: "veryfast", ProbePreset: "veryfast", Constraints: Constraints{}.WithDefaults(), Heights: DefaultHeights(),
 				SegmentDuration: media.Seconds(2), DigestDuration: media.Seconds(40), GOPDuration: media.Seconds(2),
 				Precision: 1, Parallel: 2, ProbeClips: 16,
-				Probing: ProbingFixed, Tolerance: 0.5, BitrateTolerance: 0.03,
+				Probing: ProbingAdaptive, Tolerance: 0.5, BitrateTolerance: 0.03,
 				DigestSampling: DigestBalanced,
 			},
 		},

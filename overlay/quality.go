@@ -48,7 +48,7 @@ func (t *title) rightRows(
 // headlineSeries are the series listed first: the luma or overall value of
 // each metric, the chroma components only when room is left.
 var headlineSeries = []string{
-	quality.SeriesXPSNRY, quality.SeriesPSNRY, quality.SeriesPSNRHVS, quality.SeriesSSIM,
+	quality.SeriesXPSNRY, quality.SeriesSSIMULACRA2, quality.SeriesPSNRY, quality.SeriesPSNRHVS, quality.SeriesSSIM,
 	quality.SeriesMSSSIM, quality.SeriesCAMBI, quality.SeriesCIEDE2000, quality.SeriesWPSNRY,
 	quality.SeriesDeltaEITP,
 }

@@ -38,9 +38,14 @@ func (r *run) configureMetrics() error {
 	r.opts.Metrics, r.opts.Devices, r.opts.HDRMetric = metrics, names, hdrMetric
 	r.extractors = extractors(metrics)
 	r.xpsnr = slices.Contains(metrics, MetricXPSNR)
+	r.ssimulacra2 = slices.Contains(metrics, MetricSSIMULACRA2)
 	r.series = metricSeries(metrics, r.spec.Width, r.spec.Height, r.bitDepth)
 	r.modelSeries = []string{""}
 	r.configureHDR()
+
+	if err := CheckSDRMetrics(r.ref.Video, metrics, hdrMetric); err != nil {
+		return err
+	}
 
 	fps := r.ref.Video.AvgFrameRate.Float()
 	passes := map[[2]int]int{}

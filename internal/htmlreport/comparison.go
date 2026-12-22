@@ -69,19 +69,46 @@ func comparisonPage(
 		head.Notes = append(head.Notes, nonEmpty(b.Clamped)...)
 	}
 
+	p.Monitor = comparisonMonitor(c)
+	p.Sections = append(p.Sections, comparisonDetails(c)...)
+
+	return p
+}
+
+// comparisonDetails are the sections after the score, those the result has
+// something for.
+func comparisonDetails(
+	c *analysis.Comparison,
+) []section {
+	var out []section
+
+	v := c.VMAF
+
+	if s, ok := worstMomentsSection(v); ok {
+		out = append(out, s)
+	}
+
+	if s, ok := distributionSection(v); ok {
+		out = append(out, s)
+	}
+
 	if len(v.Devices) > 0 {
-		p.Sections = append(p.Sections, deviceSection(v))
+		out = append(out, deviceSection(v))
 	}
 
 	if len(v.Metrics) > 0 {
-		p.Sections = append(p.Sections, metricSection(v))
+		out = append(out, metricSection(v))
 	}
 
 	if v.Banding != nil {
-		p.Sections = append(p.Sections, bandingSection(v))
+		out = append(out, bandingSection(v))
 	}
 
-	return p
+	if s, ok := filesSection(c); ok {
+		out = append(out, s)
+	}
+
+	return out
 }
 
 // maxBandingRows bounds the banded segments listed in the HTML report.
@@ -137,6 +164,7 @@ func metricSection(
 		Title:    "Metrics",
 		Subtitle: subtitle,
 		Area:     areaQuality,
+		Charts:   metricCharts(v),
 		Table:    t,
 		Method:   notes,
 	}

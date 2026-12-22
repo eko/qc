@@ -21,7 +21,7 @@ func TestBuildNVENC(
 	lab := newFakeLab(rateModel{cappedBias: -4}, sourceReport(1920, 1080, 8, 25, 600))
 
 	res, err := labEngine(lab).Build(t.Context(), sourcePath, Options{
-		Codec: "hevc", Encoder: encode.HardwareNVENC, Backend: vmaf.BackendAuto,
+		Codec: "hevc", Encoder: encode.HardwareNVENC, Backend: vmaf.BackendAuto, Probing: ProbingFixed,
 	})
 	require.NoError(t, err)
 

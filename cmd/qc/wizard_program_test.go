@@ -337,7 +337,7 @@ func TestWizardProgramReview(
 	assert.Equal(t, []string{"Compute: One ladder per codec for the 2 videos"}, values[sectionAnalysis])
 	assert.Contains(t, values[sectionLadder], "Codecs: HEVC, AV1")
 	assert.Contains(t, values[sectionLadder], "Digest: shared equally, balanced on each video")
-	assert.Contains(t, values[sectionLadder], "Rungs: verified, fixed probes", "no per-shot rungs for several videos")
+	assert.Contains(t, values[sectionLadder], "Rungs: verified, adaptive probes", "no per-shot rungs for several videos")
 	assert.NotContains(t, strings.Join(values[sectionOutputs], "\n"), "Annotated")
 
 	assert.Equal(t, "H.264 · 1920×1080 · 25 fps · 0:20 · SDR · 1 audio track", a.sourceRows(ctx)[0].detail)

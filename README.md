@@ -37,10 +37,10 @@ reliability you ask for allows.
   title's spatial and temporal information, rate-quality curves per resolution, their upper envelope, rungs one
   clearly visible quality step apart, then a real encode of every rung. It lands
   on the exhaustive optimum (−0.04 VMAF, −0.7% bitrate on average) in a
-  fraction of the time. Impose the shape (`--rungs 1080,720,540`), probe
-  adaptively where the rungs are uncertain, add per-shot rungs, or let AV1
+  fraction of the time, probing where the rungs are uncertain. Impose the
+  shape (`--rungs 1080,720,540`), add per-shot rungs, or let AV1
   synthesise film grain; verified rungs are checked for banding and for
-  VMAF/XPSNR disagreements. Several videos get one ladder for all of them
+  disagreements between VMAF and XPSNR or SSIMULACRA2. Several videos get one ladder for all of them
   (per-program encoding), every rung read video by video.
 - **Ladder models**: `qc model corpus` measures your titles on a grid of
   resolutions and CRFs, `qc model train` learns how their curves follow
@@ -207,7 +207,7 @@ res, err = engine.Build(ctx, "source.mov", ladder.Options{
 	Metrics:     []string{quality.MetricXPSNR, quality.MetricCAMBI},
 })
 banded := ladder.BandedRungs(res.Rungs)        // rungs capped by banding
-conflicts := ladder.RankConflicts(res.Rungs)   // VMAF and XPSNR disagree
+conflicts := ladder.RankConflicts(res.Rungs)   // VMAF and another metric disagree
 
 // Per-shot rungs: one CRF per shot at an equal rate-quality slope.
 res, err = engine.Build(ctx, "source.mov", ladder.Options{Codec: "hevc", PerShot: true})

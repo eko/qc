@@ -453,8 +453,12 @@
       ticks = linearTicks(lo, hi, step);
     }
 
+    var last = -Infinity;
     ticks.forEach(function (v) {
       var x = r1(self.X(v));
+      // On a narrow log axis the ticks come closer than their labels.
+      if (self.log && x - last < 58) return;
+      last = x;
       var anchor = x - b.l < EDGE ? 'start' : b.r - x < EDGE ? 'end' : 'middle';
       svgEl('line', { x1: x, x2: x, y1: b.b, y2: b.b + 4, 'class': 'tick' }, g);
       var label = tickLabel(self.d.x, v, step || v);
@@ -668,6 +672,7 @@
 
   Chart.prototype.applyView = function (a, b) {
     this.view = this.clampView(a, b);
+    if (this.isTime()) monitors.forEach(function (m) { m.showWindow(a, b); });
     this.render();
     this.refreshTip();
   };
@@ -699,7 +704,10 @@
     this.cursor = null;
     this.lastPoint = null;
     this.clearHover();
-    if (had && this.isTime()) timeCharts().forEach(function (c) { if (c !== self) c.ghostAt(null); });
+    if (had && this.isTime()) {
+      timeCharts().forEach(function (c) { if (c !== self) c.ghostAt(null); });
+      monitors.forEach(function (m) { m.readAt(null); });
+    }
   };
 
   // ghostAt echoes another time chart's cursor: the same instant on every
@@ -760,6 +768,7 @@
     svgEl('line', { x1: r1(cx), x2: r1(cx), y1: b.t, y2: b.b, 'class': 'crosshair hover' }, this.overlay);
     if (this.isTime()) {
       timeCharts().forEach(function (c) { if (c !== self) c.ghostAt(at); });
+      monitors.forEach(function (m) { m.readAt(at); });
     }
 
     var tip = this.tip;
@@ -893,7 +902,7 @@
 
     var section = target && doc.getElementById(target);
     if (section && section.tagName === 'DETAILS') section.open = true;
-    var fig = section ? section.querySelector('.chart') : list[0].fig;
+    var fig = section && section.querySelector('.chart[data-mode="x"]') || list[0].fig;
     if (!fig) return;
     fig.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
     // An instant (the worst frame) opens the tooltip on it.
@@ -977,7 +986,7 @@
       if (!tr.hasAttribute('data-t0')) return;
       var cell = tr.cells[+tr.getAttribute('data-link') || 0];
       var section = tr.closest('details');
-      if (!cell || !section || !section.querySelector('.chart')) return;
+      if (!cell || !section || !doc.querySelector('.chart[data-mode="x"]')) return;
       var a = htmlEl('a', 'ts');
       a.href = '#' + section.id;
       a.setAttribute('data-t0', tr.getAttribute('data-t0'));
@@ -986,6 +995,182 @@
       while (cell.firstChild) a.appendChild(cell.firstChild);
       cell.appendChild(a);
       bindTimestamp(a);
+    });
+  }
+
+  // addExport offers a table as comma-separated values, in the order shown.
+  function addExport(table) {
+    var wrap = table.closest('.table-wrap');
+    if (!wrap || !table.tBodies[0] || table.tBodies[0].rows.length < 2) return;
+    var bar = htmlEl('div', 'table-tools');
+    var button = htmlEl('button', 'copy-all', 'Copy as CSV', bar);
+    button.type = 'button';
+    button.addEventListener('click', function () {
+      var quote = function (cell) {
+        var text = cell.textContent.trim();
+        return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+      };
+      copyText(Array.prototype.map.call(table.rows, function (tr) {
+        return Array.prototype.map.call(tr.cells, quote).join(',');
+      }).join('\n'), button, 'Table copied as CSV');
+    });
+    wrap.parentNode.insertBefore(bar, wrap.nextSibling);
+  }
+
+  /* ---------- monitor: the timeline drives every time chart ---------- */
+
+  var monitors = [];
+
+  function Monitor(fig) {
+    var self = this;
+    this.fig = fig;
+    this.seconds = parseFloat(fig.getAttribute('data-seconds'));
+    this.tracks = fig.querySelector('.tracks');
+    this.axis = fig.querySelector('.ruler .track');
+    this.code = fig.querySelector('.timecode');
+    this.all = fig.querySelector('.show-all');
+    this.at = null;
+    this.cells = Array.prototype.map.call(fig.querySelectorAll('.cell.shot'), function (el) {
+      return { el: el, t0: parseFloat(el.getAttribute('data-t0')), t1: parseFloat(el.getAttribute('data-t1')) };
+    });
+    this.lanes = Array.prototype.map.call(fig.querySelectorAll('.lane'), function (el) {
+      var out = el.querySelector('.lane-value'), values = el.getAttribute('data-values');
+      return { out: out, rest: out.textContent, unit: el.getAttribute('data-unit'), digits: +el.getAttribute('data-digits'), values: values ? values.split(',') : null };
+    });
+    this.head = htmlEl('i', 'playhead', null, this.tracks);
+    this.win = htmlEl('i', 'window', null, this.tracks);
+    this.head.hidden = this.win.hidden = true;
+    fig.querySelector('.monitor-tools').hidden = false;
+    this.code.textContent = clockMs(0);
+
+    this.tracks.tabIndex = 0;
+    this.tracks.setAttribute('role', 'group');
+    this.tracks.setAttribute('aria-label', 'Timeline. Arrow keys move the playhead, Enter zooms the charts on the shot, Escape shows all.');
+    this.tracks.addEventListener('pointermove', function (e) { self.onMove(e); });
+    this.tracks.addEventListener('pointerleave', function () { if (!self.drag) self.point(null); });
+    this.tracks.addEventListener('pointerdown', function (e) {
+      if (e.button) return;
+      self.drag = { from: self.time(e), x: e.clientX, target: e.target };
+      if (e.pointerType === 'mouse') self.tracks.setPointerCapture(e.pointerId);
+    });
+    this.tracks.addEventListener('pointerup', function (e) { self.onUp(e); });
+    this.tracks.addEventListener('pointercancel', function () { self.drag = null; });
+    this.tracks.addEventListener('dblclick', function () { self.reset(); });
+    this.tracks.addEventListener('keydown', function (e) { self.onKey(e); });
+    this.tracks.addEventListener('blur', function () { self.point(null); });
+    this.all.addEventListener('click', function () { self.reset(); });
+  }
+
+  Monitor.prototype.time = function (e) {
+    var r = this.axis.getBoundingClientRect();
+    return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * this.seconds;
+  };
+
+  // place sets a mark of the tracks at a time, over the width of the axis.
+  Monitor.prototype.place = function (el, t0, t1) {
+    var r = this.axis.getBoundingClientRect(), box = this.tracks.getBoundingClientRect();
+    el.style.left = (r.left - box.left + t0 / this.seconds * r.width) + 'px';
+    if (t1 != null) el.style.width = Math.max(2, (t1 - t0) / this.seconds * r.width) + 'px';
+    el.hidden = false;
+  };
+
+  // readAt puts the playhead at time t and reads every lane there; null
+  // brings the averages back.
+  Monitor.prototype.readAt = function (t) {
+    var self = this;
+    this.at = t;
+    this.head.hidden = t == null;
+    this.fig.classList.toggle('reading', t != null);
+    this.code.textContent = clockMs(t || 0);
+    if (t != null) this.place(this.head, Math.min(t, this.seconds));
+    this.lanes.forEach(function (l) {
+      if (!l.values) return;
+      if (t == null) { l.out.textContent = l.rest; return; }
+      var v = l.values[Math.min(l.values.length - 1, Math.floor(t / self.seconds * l.values.length))];
+      l.out.textContent = v === '' || v == null ? '–' : l.unit === 'number' ? (+v).toFixed(l.digits) : valueLabel(l.unit, +v, l.digits);
+    });
+  };
+
+  // point reads time t here and shows the same instant on every chart.
+  Monitor.prototype.point = function (t) {
+    this.readAt(t);
+    timeCharts().forEach(function (c) { c.ghostAt(t); });
+  };
+
+  // showWindow frames what the charts show, unless they show everything.
+  Monitor.prototype.showWindow = function (a, b) {
+    a = Math.max(0, a);
+    b = Math.min(this.seconds, b);
+    var whole = b <= a || b - a >= this.seconds * 0.995;
+    this.range = whole ? null : [a, b];
+    this.all.disabled = whole;
+    if (whole) this.win.hidden = true;
+    else this.place(this.win, a, b);
+  };
+
+  Monitor.prototype.zoom = function (a, b) {
+    timeCharts().forEach(function (c) { c.mark = null; c.applyView(a, b); });
+    this.showWindow(a, b);
+  };
+
+  Monitor.prototype.reset = function () {
+    var list = timeCharts();
+    list.forEach(function (c) { c.mark = null; c.applyView(c.full[0], c.full[1]); });
+    this.showWindow(0, this.seconds);
+  };
+
+  Monitor.prototype.onMove = function (e) {
+    var t = this.time(e);
+    this.point(t);
+    if (this.drag && Math.abs(e.clientX - this.drag.x) > 5) this.place(this.win, Math.min(t, this.drag.from), Math.max(t, this.drag.from));
+  };
+
+  Monitor.prototype.onUp = function (e) {
+    var d = this.drag, t = this.time(e);
+    this.drag = null;
+    if (!d) return;
+    if (Math.abs(e.clientX - d.x) > 5) {
+      this.zoom(Math.min(t, d.from), Math.max(t, d.from));
+      return;
+    }
+    var cell = d.target.closest && d.target.closest('.cell');
+    if (!cell) return;
+    var t0 = parseFloat(cell.getAttribute('data-t0')), t1 = parseFloat(cell.getAttribute('data-t1'));
+    // A keyframe or a short event is shown with what surrounds it.
+    var pad = Math.max((t1 - t0) * 0.05, t1 - t0 < 1 ? 1 : 0);
+    this.zoom(t0 - pad, t1 + pad);
+  };
+
+  Monitor.prototype.onKey = function (e) {
+    var self = this, step = this.seconds / (e.shiftKey ? 20 : 200), t = this.at == null ? 0 : this.at;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      this.point(Math.max(0, Math.min(this.seconds, t + (e.key === 'ArrowRight' ? step : -step))));
+    } else if (e.key === 'Enter') {
+      var shot = this.cells.filter(function (c) { return t >= c.t0 && t < c.t1; })[0];
+      if (shot) self.zoom(shot.t0, shot.t1);
+    } else if (e.key === 'Escape') {
+      this.reset();
+    } else return;
+    e.preventDefault();
+  };
+
+  function setupMonitors() {
+    doc.querySelectorAll('.monitor[data-seconds]').forEach(function (fig) { monitors.push(new Monitor(fig)); });
+    window.addEventListener('resize', function () {
+      monitors.forEach(function (m) { if (m.range) m.place(m.win, m.range[0], m.range[1]); });
+    });
+    // A rung and its screen light up together.
+    doc.querySelectorAll('.board').forEach(function (board) {
+      var screens = board.querySelectorAll('.screen'), rungs = board.querySelectorAll('.rung');
+      var light = function (list) {
+        rungs.forEach(function (r) { r.classList.toggle('on', list.indexOf(r.getAttribute('data-rung')) >= 0); });
+        screens.forEach(function (s) {
+          s.classList.toggle('on', s.getAttribute('data-rungs').split(' ').some(function (n) { return list.indexOf(n) >= 0; }));
+        });
+      };
+      rungs.forEach(function (r) { r.addEventListener('pointerenter', function () { light([r.getAttribute('data-rung')]); }); });
+      screens.forEach(function (s) { s.addEventListener('pointerenter', function () { light(s.getAttribute('data-rungs').split(' ')); }); });
+      board.addEventListener('pointerleave', function () { light([]); });
     });
   }
 
@@ -1154,6 +1339,7 @@
   function setupFilters() {
     var box = doc.querySelector('.findings .filters');
     var items = doc.querySelectorAll('.findings .finding');
+    var stacks = doc.querySelectorAll('.findings .bundle');
     if (!box || items.length < 2) return;
     var passed = doc.querySelector('.findings .passed');
     var kinds = [['all', 'All'], ['blocking', 'Blocking'], ['warn', 'Warnings'], ['info', 'Notes'], ['ok', 'Passed']];
@@ -1168,7 +1354,9 @@
       b.setAttribute('aria-pressed', k[0] === 'all' ? 'true' : 'false');
       b.addEventListener('click', function () {
         buttons.forEach(function (o) { o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); });
-        items.forEach(function (li) { li.hidden = k[0] !== 'all' && li.dataset.level !== k[0]; });
+        [items, stacks].forEach(function (list) {
+          list.forEach(function (li) { li.hidden = k[0] !== 'all' && li.dataset.level !== k[0]; });
+        });
         if (passed) {
           passed.hidden = k[0] !== 'all' && k[0] !== 'ok';
           if (k[0] === 'ok') passed.open = true;
@@ -1285,6 +1473,11 @@
       if (!el) return;
       var passed = el.closest('details.passed');
       if (passed) passed.open = true;
+      var stack = el.closest('.bundle');
+      if (stack) {
+        stack.hidden = false;
+        stack.querySelector('details').open = true;
+      }
       if (el.hidden) el.hidden = false;
       el.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
       if (history.replaceState) history.replaceState(null, '', '#' + e.id);
@@ -1659,6 +1852,8 @@
     });
 
     doc.querySelectorAll('.table-wrap table').forEach(enhanceTable);
+    doc.querySelectorAll('.table-wrap table').forEach(addExport);
+    setupMonitors();
     doc.querySelectorAll('.commands').forEach(enhanceCommands);
     doc.querySelectorAll('.findings a.ts').forEach(bindTimestamp);
     setupTools();

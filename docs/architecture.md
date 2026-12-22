@@ -91,6 +91,7 @@ so the service packages build without a C toolchain (`make nocgo`).
 | `analyze/grain` | Pure film grain (noise) estimator behind `encode.FFmpeg.Noise` and the ladder's grain checks |
 | `analysis` | Orchestrates inspection, frame analysis and audio analysis (`Analyze`, the audio tracks decoded concurrently with the video) and comparisons (`Compare`, through its `Meter`) into reports |
 | `audio` | The analysis of an audio track on planar float32 samples (`Analyzer`, `Track`): channel layouts and their BS.1770 weights, loudness and defects combined ([audio.md](audio.md)) |
+| `quality/ssimulacra2` | Go port of SSIMULACRA 2.1, a perceptual metric independent of VMAF |
 | `audio/loudness` | Pure Go ITU-R BS.1770-5 meter: K-weighting, gated integrated loudness, momentary and short-term series, loudness range (EBU Tech 3342), true peak (4× oversampling); delivery targets (EBU R 128, ATSC A/85, streaming) |
 | `audio/defect` | Pure Go defect detection: silence of the mix and of each channel, muted channels, clipping, DC offset, correlation and phase of channel pairs |
 | `vmaf` | Pure Go: model and device resolution, extractors, backend resolution, and the scoring contract (`Models`, `Scorer`) |
@@ -117,7 +118,7 @@ so the service packages build without a C toolchain (`make nocgo`).
 | `internal/testutil` | Test helpers: tiny synthetic clips generated with ffmpeg's lavfi sources, fake ffmpeg binaries |
 | `internal/audiotest` | Test signals: the conformance signals of EBU Tech 3341/3342 with their expected readings, programme-like audio, defects, float WAV files |
 | `cmd/qc` | The CLI and its composition root |
-| `bench/vmafsim`, `bench/digestsim`, `bench/ladderval`, `bench/ladderreplay`, `bench/motionval`, `bench/audioval`, `bench/gpuval` | Validation tools (`motionval`: camera motion against synthetic moves of known speed; `audioval`: the audio against the EBU conformance signals, synthetic defects and ffmpeg; `gpuval`: the GPU validation kit) |
+| `bench/vmafsim`, `bench/digestsim`, `bench/ladderval`, `bench/ladderreplay`, `bench/corpusval`, `bench/motionval`, `bench/audioval`, `bench/gpuval` | Validation tools (`corpusval`: the reading of the curves, on a corpus of titles; `motionval`: camera motion against synthetic moves of known speed; `audioval`: the audio against the EBU conformance signals, synthetic defects and ffmpeg; `gpuval`: the GPU validation kit) |
 
 ### Ports
 

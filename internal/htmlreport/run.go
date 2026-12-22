@@ -49,10 +49,18 @@ func runPage(
 		p.Sections = append(p.Sections, c.Sections...)
 	}
 
+	if s, ok := codecsSection(r.Ladders); ok {
+		p.Sections = append(p.Sections, s)
+	}
+
 	var commands []section
 
 	for _, l := range r.Ladders {
 		lp := ladderPage(l)
+		// The page opens on the video; a ladder opens its own part.
+		if len(lp.Sections) > 0 && lp.Monitor != nil {
+			lp.Sections[0].Area.Monitor = lp.Monitor
+		}
 
 		for _, s := range lp.Sections {
 			if s.Area == areaEncoding {
@@ -123,11 +131,7 @@ func runSummary(
 			// The top rung as verified, when it was: what the ladder
 			// delivers, and what ladders are compared on.
 			top := l.Rungs[0]
-			vmaf := top.PredictedVMAF
-
-			if top.Measured != nil {
-				vmaf = top.Measured.VMAF
-			}
+			vmaf := rungVMAF(top)
 
 			c.Detail = fmt.Sprintf("top %s · VMAF %.1f", bitrateLabel(float64(rungBitrate(top))), vmaf)
 			c.Meter = vmafMeter(vmaf)

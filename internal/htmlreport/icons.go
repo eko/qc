@@ -24,6 +24,7 @@ const (
 	iconLink     = "link"
 	iconMethod   = "method"
 	iconArrow    = "arrow"
+	iconFile     = "file"
 )
 
 // iconPaths are the shapes of the icons.
@@ -46,6 +47,7 @@ var iconPaths = map[string]string{ //nolint:gosec // SVG shapes, not credentials
 	iconPrint:  `<path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7" rx="1"/>`,
 	iconLink:   `<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>`,
 	iconMethod: `<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>`,
+	iconFile:   `<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>`,
 	iconArrow:  `<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>`,
 }
 

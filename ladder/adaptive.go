@@ -15,7 +15,7 @@ type Probing string
 const (
 	// ProbingFixed encodes every candidate resolution at the codec's probe
 	// CRFs (plus one extra probe when the top curve stops short), and
-	// interpolates each curve linearly between its probes.
+	// interpolates each curve between its probes (see Curve).
 	ProbingFixed Probing = "fixed"
 	// ProbingAdaptive starts from two CRFs per resolution, fits each curve
 	// with a Bayesian cubic model, and adds probes where they reduce the
@@ -388,8 +388,8 @@ func (b *build) rungTolerance(
 	return math.Max(b.opts.Tolerance, math.Log1p(b.opts.BitrateTolerance)*slope)
 }
 
-// curves returns the rate-quality curves of probes: linear interpolation
-// between probes in fixed mode, the fitted curves in adaptive mode.
+// curves returns the rate-quality curves of probes: a monotone cubic
+// through the probes in fixed mode, the fitted curves in adaptive mode.
 func (b *build) curves(
 	probes []Probe,
 ) []Curve {

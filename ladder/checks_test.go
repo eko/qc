@@ -26,6 +26,16 @@ func verified(
 	return Rung{Height: height, Measured: m}
 }
 
+// opinion is a rung measured with VMAF, XPSNR and SSIMULACRA2.
+func opinion(
+	vmafScore, xpsnr, ssimulacra2 float64,
+) Rung {
+	r := verified(720, vmafScore, xpsnr, 0)
+	r.Measured.Metrics[quality.SeriesSSIMULACRA2] = ssimulacra2
+
+	return r
+}
+
 func TestRankConflicts(
 	t *testing.T,
 ) {
@@ -41,7 +51,16 @@ func TestRankConflicts(
 		{
 			name:  "VMAF favours the lower resolution, XPSNR clearly disagrees",
 			rungs: []Rung{verified(720, 80, 33, 0), verified(540, 83, 32, 0)},
-			want:  []RankConflict{{Higher: 1, Lower: 0, VMAF: [2]float64{83, 80}, XPSNR: [2]float64{32, 33}}},
+			want:  []RankConflict{{Higher: 1, Lower: 0, VMAF: [2]float64{83, 80}, Series: quality.SeriesXPSNRY, Scores: [2]float64{32, 33}, XPSNR: [2]float64{32, 33}}},
+		},
+		{
+			name:  "SSIMULACRA2 disagrees on its own",
+			rungs: []Rung{opinion(80, 33, 62), opinion(83, 33.2, 59)},
+			want:  []RankConflict{{Higher: 1, Lower: 0, VMAF: [2]float64{83, 80}, Series: quality.SeriesSSIMULACRA2, Scores: [2]float64{59, 62}}},
+		},
+		{
+			name:  "SSIMULACRA2 within its margin",
+			rungs: []Rung{opinion(80, 33, 60), opinion(83, 33.2, 59)},
 		},
 		{
 			name:  "differences within noise are not conflicts",

@@ -9,6 +9,52 @@ The release notes of each GitHub release are taken from its section here
 
 ## [Unreleased]
 
+### Added
+
+- **SSIMULACRA2** (`--metrics ssimulacra2`), a perceptual metric independent
+  of VMAF, in Go: within 0.02 of its reference tool, three times the CPU of
+  VMAF, so opt-in. Ladders report the rungs it orders differently from VMAF,
+  as they do for XPSNR. SDR only: HDR sources need `--hdr-metric tonemap` —
+  see [a second opinion](docs/vmaf.md#ssimulacra2-a-second-opinion).
+  Library: `quality.MetricSSIMULACRA2`, `RankConflict.Series` and `Scores`.
+- `bench/corpusval` checks the reading of the curves on a corpus of
+  `qc model corpus`; `bench/ladderreplay` replays one too. Library:
+  `Curve.Points`.
+- **HTML reports open on a monitor**: a timeline of the video (shots,
+  events, bitrate, complexity, loudness, keyframes, or VMAF and its metrics)
+  that reads and zooms every time chart, or the screens of a ladder drawn to
+  scale. New sections: container and streams, black and frozen pictures,
+  worst moments, score distribution, reference against encode, storage and
+  delivery, prediction check, metrics of the rungs, probe encodes, how the
+  ladder was built, ladders compared. Tables copy as CSV — see
+  [reports](docs/cli.md#reports).
+
+### Changed
+
+- **HTML reports redesigned**: neutral grey surround, one strip of key
+  numbers, findings that repeat each other gathered on one line.
+- **Adaptive probing is the default** (`--probing fixed` for the former
+  one): over 40 titles, 6 to 13% fewer encodes and AV1 top rungs that reach
+  their target (94.9 instead of 94.0 for 95), for about the same time.
+  `--ladder-model` still selects model probing on its own.
+- **Rate-quality curves are read on a monotone cubic** between the probes,
+  not on straight lines, which were 0.83 VMAF too low on average with x264
+  and 0.29 with SVT-AV1 (40 titles): the error falls to 0.15 and 0.10
+  without one more encode. Rungs move slightly, the most without
+  verification (`--no-verify`); verified ladders need 0.3 to 0.8 fewer
+  encodes. The charts draw the same curves. Adaptive probing keeps its own.
+
+### Fixed
+
+- Videos cut without encoding them again: the frames before the cut, which
+  the container marks as never shown, were counted. The bitrate, the
+  keyframes and the bitrate of each shot were shifted by as much, and the
+  video looked longer.
+- The envelope of the rate-quality chart was drawn in steps of one VMAF.
+- macOS: with many decoders at once, an analysis or a ladder could stop on
+  `unexpected EOF`. ffmpeg's output went through sockets, whose memory the
+  whole system shares; it now goes through pipes, at the same speed.
+
 ## [1.4.1] - 2026-10-29
 
 ### Fixed

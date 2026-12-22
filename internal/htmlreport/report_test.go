@@ -149,7 +149,7 @@ func TestRender(
 		{
 			name:       "analysis without decoding",
 			result:     func(*testing.T) any { return sampleReport() },
-			wantTitles: []string{"Bitrate"},
+			wantTitles: []string{"Bitrate", "Container and streams"},
 			wantCharts: 1,
 			want: []string{
 				"<h1>&lt;clip&gt;.mp4</h1>",
@@ -162,7 +162,7 @@ func TestRender(
 		{
 			name:       "analysis with decoded frames",
 			result:     func(*testing.T) any { return sampleDecodedReport() },
-			wantTitles: []string{"Bitrate", "Complexity"},
+			wantTitles: []string{"Bitrate", "Complexity", "Black and frozen pictures", "Container and streams"},
 			wantCharts: 3,
 			want: []string{
 				"<b>42.5 (medium)</b>", "<b>11.2 (low)</b>", "<b>1920×800</b>",
@@ -173,14 +173,14 @@ func TestRender(
 		{
 			name:       "sampled comparison",
 			result:     func(*testing.T) any { return sampleComparison(quality.ModeSampled) },
-			wantTitles: []string{"VMAF"},
-			wantCharts: 1,
+			wantTitles: []string{"VMAF", "Worst moments", "Score distribution", "Reference and encode"},
+			wantCharts: 3,
 			want: []string{
 				"<h1>VMAF 91.20</h1>", "&lt;clip&gt;.mp4 vs &lt;clip&gt;.mp4", "model vmaf_v0.6.1 at 1920×1080",
 				"<b>± 0.45 (95% CI)</b>", "<b>20 / 100</b>", "<b>72.4</b>", "<b>1.23s</b>",
 				`class="dot"`, "stratum mean",
 			},
-			wantNot: []string{`class="note"`},
+			wantNot: []string{"sampling would cost more"},
 		},
 		{
 			name: "exact comparison with fallback",
@@ -190,19 +190,19 @@ func TestRender(
 
 				return c
 			},
-			wantTitles: []string{"VMAF"},
-			wantCharts: 1,
+			wantTitles: []string{"VMAF", "Worst moments", "Score distribution", "Reference and encode"},
+			wantCharts: 3,
 			want:       []string{"<b>exact</b>", "<span>sampling would cost more: scored every frame</span></p>"},
 			wantNot:    []string{`class="dot"`, "stratum mean"},
 		},
 		{
 			name:       "ladder",
 			result:     func(t *testing.T) any { return sampleLadder(t, "h264") },
-			wantTitles: []string{"Rate / quality", "Encoding commands"},
+			wantTitles: []string{"Rate / quality", "Storage and delivery", "Prediction check", "How it was built", "Probe encodes", "Encoding commands"},
 			wantCharts: 1,
 			want: []string{
 				"<h1>h264 ladder · &lt;clip&gt;.mp4</h1>",
-				"<li>2 rungs</li><li>digest of 1 segments (50.0% of the title)</li><li>4 probe encodes</li><li>42s</li>",
+				"<li>2 rungs</li><li>digest of 1 segment (50.0% of the title)</li><li>4 probe encodes</li><li>42s</li>",
 				"<td>1920×1080</td><td>5.00 Mb/s</td><td>22.0</td><td>10.00 Mb/s</td><td>95.0</td><td>94.6 ± 0.5</td><td>4.90 Mb/s</td>",
 				"<td>80.0</td><td>–</td><td>–</td>",
 				"<pre><code>ffmpeg -i x -crf 22 1080p.mp4</code></pre>",
@@ -221,10 +221,13 @@ func TestRender(
 				}
 			},
 			wantTitles: []string{
-				"Bitrate", "Complexity", "VMAF", "Rate / quality", "Rate / quality",
+				"Bitrate", "Complexity", "Black and frozen pictures", "Container and streams",
+				"VMAF", "Worst moments", "Score distribution", "Reference and encode", "Ladders compared",
+				"Rate / quality", "Storage and delivery", "Prediction check", "How it was built", "Probe encodes",
+				"Rate / quality", "Storage and delivery", "Prediction check", "How it was built", "Probe encodes",
 				"h264 encoding commands", "av1 encoding commands",
 			},
-			wantCharts: 3 + 1 + 1 + 1,
+			wantCharts: 3 + 3 + 1 + 1 + 1,
 			want:       []string{"<li>0:04.00</li><li>1m2s</li></ul>", `<h2 id="a-h264-ladder-title">h264 ladder</h2>`, `<h2 id="a-encoding-title">Encoding</h2>`},
 		},
 		{
@@ -232,7 +235,7 @@ func TestRender(
 			result: func(*testing.T) any {
 				return &pipeline.Report{Analysis: sampleReport(), Elapsed: "1s"}
 			},
-			wantTitles: []string{"Bitrate"},
+			wantTitles: []string{"Bitrate", "Container and streams"},
 			wantCharts: 1,
 		},
 	}

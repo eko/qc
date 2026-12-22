@@ -53,7 +53,7 @@ const (
 	defaultPrecision      = 1.0
 	defaultParallel       = 2
 	defaultProbeClips     = 16
-	defaultProbing        = ProbingFixed
+	defaultProbing        = ProbingAdaptive
 	defaultDigestSampling = DigestBalanced
 )
 
@@ -118,7 +118,8 @@ type Options struct {
 	// probes, which shape the curves, are far more precise than each value.
 	ProbeClips int
 	// Probing places the probe encodes: fixed (every resolution at the
-	// codec's probe CRFs) or adaptive (see ProbingAdaptive). Default fixed.
+	// codec's probe CRFs) or adaptive (see ProbingAdaptive). Default
+	// adaptive.
 	Probing Probing
 	// Curves are the models ProbingModel may complete the probes with: a
 	// few measured encodes, the rest of every curve predicted (see package
@@ -283,7 +284,7 @@ func (e *Engine) build(
 
 	opts = opts.reading(prepared)
 
-	if err := opts.Constraints.Validate(video.Height); err != nil {
+	if err := validateSource(opts, video); err != nil {
 		return nil, fmt.Errorf("ladder: %w", err)
 	}
 
@@ -440,6 +441,18 @@ func (e *Engine) validate(
 	}
 
 	return codec, opts.withDefaults(codec), nil
+}
+
+// validateSource rejects what opts cannot ask of video.
+func validateSource(
+	opts Options,
+	video media.VideoStream,
+) error {
+	if err := opts.Constraints.Validate(video.Height); err != nil {
+		return err
+	}
+
+	return quality.CheckSDRMetrics(video, opts.Metrics, opts.HDRMetric)
 }
 
 // ErrHardwareEncoder is returned for options the codec's encoder cannot

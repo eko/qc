@@ -67,7 +67,7 @@ func TestTooltipData(
 
 	t.Run("sampled VMAF: scored frames, strata and metrics", func(t *testing.T) {
 		data := payloads(t, renderHTML(t, comparisonWithExtras(quality.ModeSampled, true)))
-		require.Len(t, data, 2)
+		require.Len(t, data, 3)
 
 		vmaf := seriesNamed(t, data[0], "VMAF")
 		assert.Equal(t, "markers", vmaf.Style)
@@ -179,6 +179,9 @@ func TestAssetsSelfContained(
 	}
 }
 
+// collapsedSections are the anchors of the reference material.
+var collapsedSections = regexp.MustCompile(`-encoding-commands$|^s-(probe-encodes|how-it-was-built)(-\d+)?$`)
+
 func TestPageStructure(
 	t *testing.T,
 ) {
@@ -189,7 +192,7 @@ func TestPageStructure(
 		Elapsed:    "1m",
 	})
 
-	assert.Contains(t, html, `<p class="eyebrow">Full run</p>`)
+	assert.Contains(t, html, `<p class="kind">Full run</p>`)
 	assert.Contains(t, html, `<a class="verdict attention" href="#findings">`)
 	assert.Contains(t, html, `<section class="panel findings" id="findings"`)
 
@@ -198,7 +201,7 @@ func TestPageStructure(
 
 	// Reference material starts collapsed; the analysis starts open.
 	for _, m := range ids {
-		collapsed := strings.HasSuffix(m[1], "-encoding-commands")
+		collapsed := collapsedSections.MatchString(m[1])
 		assert.Equal(t, collapsed, m[2] == "", "%s collapsed: %v", m[1], collapsed)
 	}
 

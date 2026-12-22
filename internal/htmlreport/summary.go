@@ -19,8 +19,8 @@ const (
 type card struct {
 	Label, Value, Detail string
 	Tone                 string
-	// Spark draws the trend behind the number (bitrate, VMAF, loudness
-	// over time), from svg.Sparkline.
+	// Spark draws the trend behind the number (VMAF, loudness over time),
+	// from svg.Sparkline.
 	Spark template.HTML
 	// Meter places the value on its scale, with its thresholds.
 	Meter *meter

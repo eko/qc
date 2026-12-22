@@ -43,8 +43,8 @@ const (
 	// ladder.Measurement.InheritedBanding): the encode did not make that
 	// banding, and neither bitrate nor bit depth removes it.
 	BandedSource Code = "banded-source"
-	// RankConflict: VMAF ranks rung Index above rung Other, XPSNR below
-	// (ladder.RankConflicts).
+	// RankConflict: VMAF ranks rung Index above rung Other, the metric
+	// Text (a series: XPSNR or SSIMULACRA2) below (ladder.RankConflicts).
 	RankConflict Code = "rank-conflict"
 	// RenditionQuality: rendition Other (of ladder.Result.Renditions), of
 	// rung Index, measured on the whole title, strays from the quality
@@ -164,7 +164,7 @@ func Ladder(
 	}
 
 	for _, conflict := range ladder.RankConflicts(r.Rungs) {
-		out = append(out, Finding{Level: Warn, Code: RankConflict, Index: conflict.Higher, Other: conflict.Lower})
+		out = append(out, Finding{Level: Warn, Code: RankConflict, Index: conflict.Higher, Other: conflict.Lower, Text: conflict.Series})
 	}
 
 	out = append(out, programFindings(r)...)

@@ -182,7 +182,14 @@ func (sd *seriesData) columns(
 		x[j], y[j] = xs[i], ys[i]
 	}
 
-	sd.X, sd.Y = encodeColumn(x, xDigits), encodeColumn(y, sd.Digits)
+	digits := sd.Digits
+	if s.Samples == nil {
+		// Drawn points are a shape, not values read in tooltips: rounded to
+		// the tooltip's decimals, a curve would turn into a staircase.
+		digits = max(digits, valueDigits)
+	}
+
+	sd.X, sd.Y = encodeColumn(x, xDigits), encodeColumn(y, digits)
 
 	if frames != nil {
 		f := make([]float64, len(keep))

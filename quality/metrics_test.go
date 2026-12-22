@@ -94,10 +94,10 @@ func TestMetricSeries(
 		{name: "none", metrics: nil, want: nil},
 		{
 			name:    "every metric, in the given order",
-			metrics: []string{MetricXPSNR, MetricCAMBI, MetricPSNR, MetricPSNRHVS, MetricSSIM, MetricMSSSIM, MetricCIEDE2000},
+			metrics: []string{MetricXPSNR, MetricCAMBI, MetricPSNR, MetricPSNRHVS, MetricSSIM, MetricMSSSIM, MetricCIEDE2000, MetricSSIMULACRA2},
 			want: []string{
 				SeriesXPSNRY, SeriesXPSNRU, SeriesXPSNRV, SeriesCAMBI, SeriesPSNRY, SeriesPSNRCb, SeriesPSNRCr, SeriesPSNRYUV,
-				SeriesPSNRHVS, SeriesSSIM, SeriesMSSSIM, SeriesCIEDE2000,
+				SeriesPSNRHVS, SeriesSSIM, SeriesMSSSIM, SeriesCIEDE2000, SeriesSSIMULACRA2,
 			},
 		},
 	}
@@ -782,6 +782,9 @@ func TestSeriesInfoShortLabel(
 		{name: "hint dropped", series: SeriesCAMBI, want: "CAMBI"},
 		{name: "plain label kept", series: SeriesXPSNRY, want: "XPSNR Y"},
 	}
+
+	assert.Equal(t, "XPSNR ranks it lower (32.00 vs 33.10 dB)", DescribeSeries(SeriesXPSNRY).RanksLower(32, 33.1))
+	assert.Equal(t, "SSIMULACRA2 ranks it lower (59.0 vs 62.4)", DescribeSeries(SeriesSSIMULACRA2).RanksLower(59, 62.4))
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {

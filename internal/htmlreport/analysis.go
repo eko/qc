@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"io"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -39,7 +40,7 @@ func analyzePage(
 	}
 
 	bands := segmentBands(r.Video)
-	p.Sections = append(p.Sections, bitrateSection(r.Bitstream, r.Frames, bands))
+	p.Sections = append(p.Sections, bitrateSection(r.Bitstream, r.Frames, v, bands))
 
 	if r.Video != nil && r.Frames != nil {
 		p.Sections = append(p.Sections, complexitySection(r.Video, r.Frames, bands))
@@ -53,7 +54,14 @@ func analyzePage(
 		p.Sections = append(p.Sections, s)
 	}
 
-	p.Sections = append(p.Sections, audioSections(r)...)
+	if r.Video != nil {
+		if s, ok := gapSection(r.Video); ok {
+			p.Sections = append(p.Sections, s)
+		}
+	}
+
+	p.Sections = slices.Concat(p.Sections, audioSections(r), fileSections(r))
+	p.Monitor = analysisMonitor(r)
 
 	return p
 }
@@ -84,6 +92,7 @@ func segmentBands(
 func bitrateSection(
 	bs *bitstream.Report,
 	f *analysis.FrameSeries,
+	v media.VideoStream,
 	bands []svg.Band,
 ) section {
 	bitrate := make([][2]float64, len(bs.Bitrate))
@@ -104,17 +113,21 @@ func bitrateSection(
 		charts = append(charts, frameSizeChart(f, bands))
 	}
 
+	if h := bitrateHistogram(bs); h != "" {
+		charts = append(charts, h)
+	}
+
 	return section{
 		Title: "Bitrate",
 		Area:  areaVideo,
 		Topic: findings.TopicBitrate,
-		Stats: []stat{
+		Stats: append([]stat{
 			{"Average", bitrateLabel(float64(bs.AverageBitrate))},
 			{"Peak (" + bs.PeakWindow.String() + ")", bitrateLabel(float64(bs.PeakBitrate))},
 			{"Peak / average", fmt.Sprintf("%.2f", bs.PeakToAverage)},
 			{"Keyframes", fmt.Sprintf("%d · every %.2fs", bs.GOP.KeyframeCount, bs.GOP.MeanInterval.Seconds())},
 			{"Frame size p95", bytesLabel(float64(bs.FrameSize.P95))},
-		},
+		}, bitrateDetails(bs, v)...),
 		Charts: charts,
 	}
 }
@@ -171,17 +184,17 @@ func complexitySection(
 		return &svg.Samples{X: pts, Y: values, Frames: frames}
 	}
 
-	return section{
+	s := section{
 		Title:    "Complexity",
 		Subtitle: "ITU-T P.910 spatial and temporal information",
 		Area:     areaVideo,
 		Topic:    findings.TopicComplexity,
-		Stats: []stat{
+		Stats: append([]stat{
 			{"SI mean", fmt.Sprintf("%.1f (%s)", v.SITI.SISummary.Mean, v.Complexity.Spatial)},
 			{"TI mean", fmt.Sprintf("%.1f (%s)", v.SITI.TISummary.Mean, v.Complexity.Temporal)},
 			{"Shots", strconv.Itoa(len(v.Shots))},
 			{"Content", fmt.Sprintf("%d×%d", v.Crop.Content.Width, v.Crop.Content.Height)},
-		},
+		}, lumaStats(v)...),
 		Charts: []template.HTML{svg.Chart{
 			Title: "Spatial and temporal information", Width: chartWidth, Height: timeChartHeight, MaxPoints: maxFramePoints,
 			Series: []svg.Series{
@@ -190,12 +203,18 @@ func complexitySection(
 			},
 			X: svg.UnitTime, Y: svg.UnitNumber, Bands: bands,
 		}.HTML(), svg.Chart{
-			Title: "Mean luma", Width: chartWidth, Height: lumaChartHeight, MaxPoints: maxFramePoints,
-			Series: []svg.Series{{Name: "luma mean", Color: green, Samples: series(f.LumaMean), Digits: 1}},
+			Title: "Luma", Width: chartWidth, Height: lumaChartHeight, MaxPoints: maxFramePoints,
+			Series: lumaRange(f, series),
 			YMax:   maxLuma, X: svg.UnitTime, Y: svg.UnitNumber, Bands: bands,
 		}.HTML()},
 		Table: shotTable(v.Shots),
 	}
+
+	if m := shotMap(v.Shots); m != "" {
+		s.Charts = append(s.Charts, m)
+	}
+
+	return s
 }
 
 func shotTable(
@@ -226,15 +245,9 @@ func analysisCards(
 	}
 
 	if bs := r.Bitstream; bs != nil {
-		rates := make([]float64, len(bs.Bitrate))
-		for i, b := range bs.Bitrate {
-			rates[i] = float64(b.Bitrate)
-		}
-
 		cards = append(cards, card{
 			Label: "Bitrate", Value: bitrateLabel(float64(bs.AverageBitrate)),
 			Detail: fmt.Sprintf("peak %s (%.2f×)", bitrateLabel(float64(bs.PeakBitrate)), bs.PeakToAverage),
-			Spark:  svg.Sparkline(rates),
 		})
 	}
 

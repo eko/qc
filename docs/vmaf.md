@@ -541,6 +541,7 @@ without decoding anything again.
 | `psnr-hvs` | `psnr_hvs` | libvmaf `psnr_hvs` | 48 ms (75%) |
 | `ms-ssim` | `ms_ssim` | libvmaf `float_ms_ssim` | 260 ms (4×) |
 | `ciede2000` | `ciede2000` | libvmaf `ciede` | 620 ms (9×) |
+| `ssimulacra2` | `ssimulacra2` | Go port (`quality/ssimulacra2`, NEON blur on arm64) | 184 ms (3×) |
 | `--devices phone` | `vmaf_phone` | a second model in the same context | 41 ms (65%) |
 | automatic on PQ references | `wpsnr_y`, `wpsnr_cb`, `wpsnr_cr` | Go (`quality/hdr`), JVET HDR CTC | 2–4 ms |
 | automatic on PQ and HLG references | `deltae_itp`, `deltae_itp_p99` | Go (`quality/hdr`), ITU-R BT.2124 | 4–6 ms |
@@ -645,6 +646,27 @@ identical frames are capped at 100 dB.
 (arXiv:2605.15800, computed with libvmaf there too): PSNR Y, Cb, Cr and the
 weighted **PSNR-YUV with 4:2:0 weights 7/8, 1/16, 1/16 (14:1:1)**, applied
 to each frame's dB values, PSNR-HVS, SSIM, MS-SSIM, CIEDE2000, VMAF and CAMBI.
+
+### SSIMULACRA2: a second opinion
+
+Every other perceptual score qc gives is VMAF's or a PSNR. SSIMULACRA 2.1
+(Cloudinary) shares neither features nor training data with VMAF: structure,
+ringing and blur errors in the XYB colour space, over six scales, weighted on
+opinions of compressed pictures. 90 is visually lossless, 70 high, 50 medium,
+30 low quality; very distorted frames go below 0. It was made for still
+pictures: nothing temporal is measured, and a mean over frames is not a
+calibrated video score. Use it to check an order VMAF gives, which is what a
+ladder does with it ([rung quality](ladder.md#rung-quality)).
+
+- **Same scores as the reference tool**: within 0.02 on RGB pictures, 0.25
+  on nearly identical ones, where the tool's fast approximations of the sRGB
+  curve and cube root show. On four decoded frames of a real encode, saved as
+  8-bit PNG for the tool, 0.2 to 0.8 apart: qc reads the decoded samples
+  without rounding them to 8-bit RGB, and interpolates chroma its own way.
+  Very low scores are steeper: 1.6 to 2.9 apart on three tone-mapped frames
+  scored between −2 and 13.
+- **SDR only.** On a PQ or HLG source it is refused, before a ladder encodes
+  anything, unless `--hdr-metric tonemap` scores an SDR version.
 
 ### HDR references
 

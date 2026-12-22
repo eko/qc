@@ -89,7 +89,7 @@ func TestCurveBitrateFor(
 	}{
 		{name: "on a probe", curve: c, vmaf: 80, want: 1_000_000, wantInside: true},
 		{name: "lowest probe", curve: c, vmaf: 60, want: 500_000, wantInside: true},
-		{name: "between probes (log scale)", curve: c, vmaf: 85, want: 2_000_000, wantInside: true},
+		{name: "between probes (log scale)", curve: c, vmaf: 85, want: 1_565_832, wantInside: true},
 		{name: "extrapolated below", curve: c, vmaf: 40, want: 250_000, wantInside: false},
 		{name: "extrapolated above", curve: c, vmaf: 100, want: 16_000_000, wantInside: false},
 		{name: "empty curve", curve: Curve{}, vmaf: 80, want: 0, wantInside: false},

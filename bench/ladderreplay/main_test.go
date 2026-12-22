@@ -152,6 +152,7 @@ func TestCheck(
 		720: {{20, 3000e3, 90}, {26, 1500e3, 84}, {32, 750e3, 76}},
 		360: {{20, 1200e3, 78}, {26, 600e3, 72}, {32, 300e3, 64}},
 	}}
+	g.index()
 
 	c := g.check([]ladder.Rung{
 		{Height: 720, CRF: 20},
@@ -163,4 +164,32 @@ func TestCheck(
 	assert.Equal(t, 1, c.offOptimum, "360p at 1.2 Mb/s where 720p is better")
 	assert.Equal(t, 1, c.unchecked, "CRF 40 is outside the grid")
 	assert.Positive(t, c.worstOverhead)
+}
+
+func TestReplayCorpus(
+	t *testing.T,
+) {
+	var lines strings.Builder
+
+	for _, h := range []int{1080, 720, 540, 360} {
+		scale := 6e6 * math.Pow(float64(h)/1080, 2)
+		for crf := 13.0; crf <= 48; crf += 3.5 {
+			bitrate := scale * math.Exp(-0.115*(crf-23))
+			vmaf := (99 - 13*math.Log2(1080/float64(h))) * (1 - math.Exp(-bitrate/(0.4*scale)))
+			fmt.Fprintf(&lines, `{"kind":"grid","source":"a.mov","codec":"h264","preset":"fast","width":%d,"height":%d,"crf":%g,"bits":[%.0f],"vmaf":[%f]}`+"\n",
+				h*16/9, h, crf, 2*bitrate, vmaf)
+		}
+	}
+
+	path := filepath.Join(t.TempDir(), "corpus.jsonl")
+	require.NoError(t, os.WriteFile(path, []byte(lines.String()), 0o600))
+
+	var stdout, stderr bytes.Buffer
+
+	require.Equal(t, 0, run([]string{"-codec", "h264", "-probing", "fixed", path}, &stdout, &stderr), stderr.String())
+	assert.Contains(t, stdout.String(), "1 titles (h264")
+	assert.Contains(t, stdout.String(), "off prediction")
+
+	assert.Equal(t, 1, run([]string{path}, &stdout, &stderr), "a corpus needs its codec")
+	assert.Equal(t, 1, run([]string{"-codec", "av1", path}, &stdout, &stderr), "no title of the codec")
 }

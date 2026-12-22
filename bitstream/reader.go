@@ -43,7 +43,9 @@ func NewFFprobeReader(
 	return &FFprobeReader{bin: bin, lines: ffexec.Lines}
 }
 
-// ReadPackets implements PacketReader.
+// ReadPackets implements PacketReader. The packets the container marks as
+// discarded are skipped: a video cut without encoding again carries the
+// frames before its cut, which are decoded but never shown.
 func (r *FFprobeReader) ReadPackets(
 	ctx context.Context,
 	path string,
@@ -65,6 +67,10 @@ func (r *FFprobeReader) ReadPackets(
 		pkt, err := ParsePacketLine(line)
 		if err != nil {
 			return err
+		}
+
+		if pkt.Discard {
+			return nil
 		}
 
 		return fn(pkt)
@@ -109,6 +115,7 @@ func ParsePacketLine(
 			pkt.Size = size
 		case "flags":
 			pkt.Keyframe = bytes.IndexByte(value, 'K') >= 0
+			pkt.Discard = bytes.IndexByte(value, 'D') >= 0
 		}
 	}
 

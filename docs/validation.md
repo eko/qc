@@ -314,6 +314,43 @@ resolution), H.264 fixed +6.8% → +1.9%.
 
 They cost 7–12 more encodes per ladder on these titles (30–36 in all instead of 23–24).
 
+### Curves between the probes (`corpusval`)
+
+```sh
+go run ./bench/corpusval -codec h264 corpus-h264.jsonl
+go run ./bench/ladderreplay -codec h264 -probing fixed -noise 0.4 -runs 10 corpus-h264.jsonl
+```
+
+A corpus of `qc model corpus` holds encodes *between* the default probes.
+40 real titles (32 s of each, 1080p SDR), x264 fast and SVT-AV1 preset 8:
+the curve of each resolution is drawn through the three default probes and
+read at the bitrates of the encodes it was not given (VMAF 30 to 98):
+
+| Reading | x264: bias | Mean error | p95 | SVT-AV1: bias | Mean error | p95 |
+|---|---|---|---|---|---|---|
+| Straight lines (before) | −0.83 | 0.83 | 1.18 | −0.29 | 0.29 | 0.52 |
+| Monotone cubic (now) | 0.00 | **0.15** | 0.35 | +0.04 | **0.10** | 0.28 |
+| Bayesian cubic of adaptive probing | +0.02 | 0.27 | 0.56 | +0.05 | 0.12 | 0.32 |
+
+With 0.4 VMAF of noise on every probe the cubic keeps its lead over straight
+lines (x264: 0.29 against 0.83; SVT-AV1: 0.27 against 0.34) and is level
+with the Bayesian one on AV1 (0.26).
+
+What it changes in a **verified** ladder is smaller, since verification
+already corrected the rungs that missed. The whole engine, replayed on the 40
+titles with fixed probing:
+
+| Grid | Reading | Encodes | Rungs off their prediction | Mean overhead |
+|---|---|---|---|---|
+| H.264, exact | before → now | 31.7 → 30.9 | 0.39 → 0.28 VMAF | +1.2% → +1.2% |
+| H.264, noise 0.4 | before → now | 32.3 → 31.9 | 0.51 → 0.49 | +1.6% → +1.7% |
+| AV1, exact | before → now | 30.3 → 30.0 | 0.52 → 0.43 | +0.1% → 0.0% |
+| AV1, noise 0.4 | before → now | 30.9 → 30.6 | 0.64 → 0.61 | +0.4% → +0.3% |
+
+Fewer corrections, and ladders as close to the optimum as before. The
+replayed encodes between two grid points (3.5 CRF apart) are read on the same
+cubic, in both rows. HEVC was not in the corpus.
+
 ### Curve extension below the top rung
 
 The resolution just below the top rung's gets one extra probe when its
@@ -369,10 +406,30 @@ optimal resolution is excluded, noted †).
   budget of the fixed design minus two was the smallest one keeping the
   prediction error below the fixed design's.
 
-Verdict: always one probe fewer, equal or fewer encodes in total, closer to
-the optimum on every title and much closer on AV1 — but not fewer encodes on
-two titles out of three, so adaptive probing stays **opt-in**
-(`--probing adaptive`, recommended for AV1).
+That was three titles. Replayed on the grids of 40 (`bench/ladderreplay`,
+noise of 0.4 VMAF, 6 runs each, probes unbiased then 0.8 VMAF low):
+
+| Corpus | Bias | Probing | Encodes | Mean overhead | Worst | Top VMAF (target 95) | Off prediction |
+|---|---|---|---|---|---|---|---|
+| H.264 | 0 | fixed | 31.8 | +1.9% | +11.5% | 95.03 | 0.50 |
+| H.264 | 0 | adaptive | **29.8** | **+1.4%** | +8.3% | 94.99 | 0.57 |
+| H.264 | −0.8 | fixed | 31.6 | +2.7% | +17.4% | 95.03 | 0.48 |
+| H.264 | −0.8 | adaptive | **29.4** | **+1.6%** | +9.7% | 94.95 | 0.59 |
+| AV1 | 0 | fixed | 30.4 | **+0.3%** | +1.4% | 94.00 | 0.61 |
+| AV1 | 0 | adaptive | **26.4** | +0.6% | +2.8% | **94.88** | 0.67 |
+| AV1 | −0.8 | fixed | 30.3 | **+0.3%** | +1.6% | 94.04 | 0.62 |
+| AV1 | −0.8 | adaptive | **26.8** | +0.8% | +4.0% | **94.85** | 0.67 |
+
+- Fewer encodes on both codecs. The fixed design extends a curve once: its
+  AV1 top rungs stop a point short of the target, which adaptive reaches.
+- The price: 0.3 to 0.5% more bitrate above the optimum on AV1, and
+  predictions 0.05 to 0.11 VMAF looser, which verification measures anyway.
+- **No time saved**: four real ladders (two 10 s clips, H.264 and AV1) took
+  266 s fixed and 268 s adaptive, on a machine also compiling. The encodes
+  saved are cheap ones, those added are at low CRFs.
+
+Verdict: the default since these measurements, for its accuracy more than
+its encodes. `--probing fixed` keeps the former design.
 
 ### Probes at a faster preset (`--probe-preset`)
 
@@ -1520,6 +1577,53 @@ of the verifications cost nothing visible next to the run-to-run variation
 of a ladder (calibration steps depend on the encodes, which now carry
 `hdr10-opt`).
 
+### Second opinions on HDR (ColorVideoVDP)
+
+[ColorVideoVDP](https://github.com/gfxdisp/ColorVideoVDP) 0.5.8 (MIT) models
+the display in cd/m² and reads PQ and HLG: the judge HDR lacks, 10 being
+identical. One title converted to PQ (2 s, 1080p), encoded with x265:
+
+| Encode | Size | ColorVideoVDP | VMAF on PQ | VMAF tone-mapped | ΔE ITP | SSIMULACRA2 tone-mapped |
+|---|---|---|---|---|---|---|
+| 1080p CRF 22 | 578 kB | 9.74 | 91.3 | 90.2 | 6.05 | 68.1 |
+| 1080p CRF 30 | 214 kB | 9.14 | 80.8 | 78.5 | 8.93 | 41.6 |
+| 540p CRF 24 | 190 kB | **8.64** | 81.0 | 78.6 | 8.48 | 42.7 |
+| 1080p CRF 38 | 88 kB | 7.78 | 62.2 | 58.5 | 13.26 | −0.9 |
+
+At one resolution every metric gives the same order. Across resolutions they
+part: ColorVideoVDP puts the 540p encode half a point under the 1080p one
+that VMAF, ΔE ITP and SSIMULACRA2 find equal. One clip, and not real HDR: it
+tells what to test on HDR masters, not who is right.
+
+It took 9.4 s for 50 frames on the M2 Max's GPU, start included, and about
+4 s of CPU per frame without it, against 63 ms for VMAF. With PyTorch on top,
+it stays outside of qc:
+
+```sh
+pip install cvvdp
+cvvdp -t encode.mp4 -r source.mp4 -d standard_hdr_pq -f bicubic
+```
+
+## The next libvmaf
+
+libvmaf's main branch (159f2da, 17 December 2026) against 3.2.1, the version
+qc ships, both built alike; 100 frames of 1080p with CAMBI, best of three,
+M2 Max, YUV reading included:
+
+| Model | Depth | Threads | 3.2.1 | Main branch | |
+|---|---|---|---|---|---|
+| VMAF v1 (qc's default) | 8 bits | 1 | 7.73 s | 5.42 s | **1.43×** |
+| | 8 bits | 8 | 1.36 s | 1.05 s | 1.29× |
+| | 10 bits | 1 | 8.93 s | 6.25 s | 1.43× |
+| | 10 bits | 8 | 1.29 s | 0.93 s | 1.39× |
+| VMAF v0.6.1 | 8 bits | 1 | 7.14 s | 7.23 s | – |
+| | 10 bits | 1 | 9.00 s | 8.55 s | 1.05× |
+
+Scores and features are **identical** on every frame, to the six decimals
+libvmaf prints. It is not released: qc stays on 3.2.1, and the upgrade is
+worth making the day it is (`LIBVMAF_VERSION` in `packaging/release` and the
+Dockerfiles), after the same comparison and one on x86-64.
+
 ## Camera motion
 
 Three checks: synthetic moves of known speed (`bench/motionval`), a visual
@@ -1719,6 +1823,7 @@ channel finding on the programmes.
 
 ## What is not validated yet
 
+- The monotone curves of fixed probing: HEVC and HDR.
 - The balanced digest: three titles, all SDR and x264; a film with long
   takes and sport are missing. The features it balances on were chosen on
   the cartoon and the drama; the title of an hour, measured afterwards, is

@@ -6,6 +6,10 @@ import (
 	"strconv"
 )
 
+// edgeMargin is the share of the range left free on both sides of the
+// charts read point by point.
+const edgeMargin = 0.02
+
 // scaleX maps x to the chart's horizontal scale.
 func (c Chart) scaleX(
 	x float64,
@@ -40,6 +44,12 @@ func (c Chart) bounds() (xLo, xHi, yLo, yHi, yStep float64) {
 
 	if xHi == xLo {
 		xHi = xLo + 1
+	}
+
+	// A marker drawn on the edge of the plot would be cut in half.
+	if c.Nearest {
+		margin := (xHi - xLo) * edgeMargin
+		xLo, xHi = xLo-margin, xHi+margin
 	}
 
 	if c.LogY {
@@ -369,4 +379,43 @@ func bytesLabel(
 	}
 
 	return fmt.Sprintf("%.1f KiB", b/(1<<10))
+}
+
+// TimeTick is a labelled time, in seconds.
+type TimeTick struct {
+	At    float64
+	Label string
+}
+
+// TimeTicks are about n round times from zero to seconds, labelled as the
+// time axes of the charts are.
+func TimeTicks(
+	seconds float64,
+	n int,
+) []TimeTick {
+	step := timeSteps[len(timeSteps)-1]
+
+	for _, s := range timeSteps {
+		if seconds/s <= float64(n) {
+			step = s
+
+			break
+		}
+	}
+
+	var out []TimeTick
+
+	for i := 0; float64(i)*step <= seconds; i++ {
+		at := float64(i) * step
+		out = append(out, TimeTick{At: at, Label: clockLabel(at, stepDigits(step), seconds >= secondsPerHour)})
+	}
+
+	return out
+}
+
+// Compact formats a value as an axis label, without padding zeros.
+func (u Unit) Compact(
+	v float64,
+) string {
+	return u.tick(v, v)
 }

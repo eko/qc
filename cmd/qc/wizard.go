@@ -49,7 +49,7 @@ const (
 	defaultShare     = "5"
 	defaultPerScene  = "2"
 	defaultBitDepth  = "8"
-	defaultProbing   = "fixed"
+	defaultProbing   = "adaptive"
 	defaultDigest    = "balanced"
 	defaultFilmGrain = "off"
 	// Defaults of a sample: its length in seconds, its scenes, and the
@@ -372,6 +372,7 @@ func metricOptions() []huh.Option[string] {
 		{quality.MetricPSNR, "PSNR · Y, Cb, Cr (+2%)"},
 		{quality.MetricSSIM, "SSIM (+25%)"},
 		{quality.MetricPSNRHVS, "PSNR-HVS (+75%)"},
+		{quality.MetricSSIMULACRA2, "SSIMULACRA2 · second opinion on VMAF, SDR (≈ 3× VMAF, slow)"},
 		{quality.MetricMSSSIM, "MS-SSIM (≈ 4× VMAF, slow)"},
 		{quality.MetricCIEDE2000, "CIEDE2000 · colour (≈ 9× VMAF, very slow)"},
 	}

@@ -129,6 +129,44 @@ func sortFindings(
 	return out
 }
 
+// bundle is a finding and the ones that say the same thing elsewhere: one
+// line in the list, the others behind it.
+type bundle struct {
+	finding
+
+	More []finding
+}
+
+// bundleFrom is the number of like findings from which they are bundled.
+const bundleFrom = 3
+
+// bundles gathers the findings of one kind that follow each other.
+func bundles(
+	list []finding,
+) []bundle {
+	var out []bundle
+
+	for i := 0; i < len(list); {
+		n := i + 1
+		for n < len(list) && list[n].Code == list[i].Code && list[n].Scope == list[i].Scope && list[n].Level == list[i].Level && list[i].Code != "" {
+			n++
+		}
+
+		if n-i >= bundleFrom {
+			out = append(out, bundle{finding: list[i], More: list[i+1 : n]})
+			i = n
+
+			continue
+		}
+
+		for ; i < n; i++ {
+			out = append(out, bundle{finding: list[i]})
+		}
+	}
+
+	return out
+}
+
 func analysisFindings(
 	r *analysis.Report,
 ) []finding {
@@ -394,9 +432,9 @@ func ladderFinding(
 		return bandedRungFinding(f, r), true
 	case findings.RankConflict:
 		lo := res.Rungs[f.Other]
-		return worded(f, nil, "Rungs %d (%dp) and %d (%dp): VMAF ranks %dp higher (%.1f vs %.1f) but XPSNR ranks it lower (%.2f vs %.2f dB)",
+		return worded(f, nil, "Rungs %d (%dp) and %d (%dp): VMAF ranks %dp higher (%.1f vs %.1f) but %s",
 			f.Index+1, r.Height, f.Other+1, lo.Height, r.Height, r.Measured.VMAF, lo.Measured.VMAF,
-			r.Measured.Metrics[quality.SeriesXPSNRY], lo.Measured.Metrics[quality.SeriesXPSNRY]), true
+			quality.DescribeSeries(f.Text).RanksLower(r.Measured.Metrics[f.Text], lo.Measured.Metrics[f.Text])), true
 	}
 
 	return hdrFinding(f)

@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	"golang.org/x/sync/semaphore"
+
+	"github.com/eko/qc/quality/ssimulacra2"
 )
 
 // memoryBudget bounds the memory of the workers scoring at once, over
@@ -71,6 +73,12 @@ func (r *run) threadCost() int64 {
 	cost := int64(r.spec.Width) * int64(r.spec.Height) * threadBytesPerPixel
 	if r.bitDepth > 8 {
 		cost += cost / 2
+	}
+
+	// A worker keeps the pictures of SSIMULACRA2 once, not per thread:
+	// counted high with several.
+	if r.ssimulacra2 {
+		cost += ssimulacra2.Memory(r.spec.Width, r.spec.Height)
 	}
 
 	return cost

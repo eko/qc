@@ -7,8 +7,9 @@
 // (-bias, a level shared by the sampled measurements; -noise, per
 // measurement).
 //
-// The grids are ladderval's measurement caches (-cache), or files of
-// "codec height crf bitrate vmaf" lines.
+// The grids are ladderval's measurement caches (-cache), files of "codec
+// height crf bitrate vmaf" lines, or corpora of qc model corpus (.jsonl):
+// every title of a corpus is replayed, and their average printed.
 //
 //	go run ./bench/ladderreplay [-codec h264] [-probing fixed,adaptive] [-top-vmaf 95]
 //		[-bias -0.8] [-noise 0.5] [-runs 20] grid.json...
@@ -16,6 +17,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -34,7 +36,9 @@ import (
 	"github.com/eko/qc/analysis"
 	"github.com/eko/qc/bitstream"
 	"github.com/eko/qc/encode"
+	"github.com/eko/qc/internal/stats"
 	"github.com/eko/qc/ladder"
+	"github.com/eko/qc/ladder/predict"
 	"github.com/eko/qc/media"
 	"github.com/eko/qc/quality"
 )
@@ -59,6 +63,7 @@ type options struct {
 	bias    float64
 	noise   float64
 	runs    int
+	preset  string
 	verbose bool
 	paths   []string
 }
@@ -74,7 +79,12 @@ func run(
 	}
 
 	for _, path := range opts.paths {
-		if err := replayFile(stdout, path, opts); err != nil {
+		replay := replayFile
+		if strings.HasSuffix(path, ".jsonl") {
+			replay = replayCorpus
+		}
+
+		if err := replay(stdout, path, opts); err != nil {
 			fmt.Fprintln(stderr, "error:", err)
 
 			return 1
@@ -100,6 +110,7 @@ func parseArgs(
 	flags.Float64Var(&opts.bias, "bias", 0, "VMAF added to every sampled measurement (the shared error of the sampled frames)")
 	flags.Float64Var(&opts.noise, "noise", 0, "standard deviation of the VMAF error of each sampled measurement")
 	flags.IntVar(&opts.runs, "runs", 1, "replays per mode (with -noise, each with its own draws)")
+	flags.StringVar(&opts.preset, "preset", "", "preset of the titles of a corpus (default: the codec's)")
 	flags.BoolVar(&opts.verbose, "v", false, "list the rungs of the first replay of each mode")
 
 	if err := flags.Parse(args); err != nil {
@@ -142,7 +153,7 @@ func replayFile(
 	fmt.Fprintf(w, "== %s (%s, top VMAF %.0f, bias %+.2f, noise %.2f)\n", path, g.codec, opts.topVMAF, opts.bias, opts.noise)
 
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', tabwriter.AlignRight)
-	fmt.Fprintln(tw, "probing\tencodes\tmean overhead\tworst overhead\ttop VMAF\toff-optimum rungs\toutside the grid\t")
+	fmt.Fprintln(tw, summaryHead)
 
 	for _, mode := range opts.probing {
 		s, err := replayMode(w, g, mode, opts)
@@ -150,15 +161,111 @@ func replayFile(
 			return err
 		}
 
-		fmt.Fprintf(tw, "%s\t%.1f\t%+.1f%%\t%+.1f%%\t%.2f\t%.1f\t%.1f\t\n", mode, s.encodes, 100*s.meanOverhead, 100*s.worstOverhead, s.topVMAF, s.offOptimum, s.unchecked)
+		s.write(tw, mode)
 	}
 
 	return tw.Flush() //nolint:wrapcheck // a write to w
 }
 
+// replayCorpus replays every probing mode on every title of the corpus at
+// path, and prints the average of each mode.
+func replayCorpus(
+	w io.Writer,
+	path string,
+	opts options,
+) error {
+	codec, err := encode.Lookup(opts.codec)
+	if err != nil {
+		return fmt.Errorf("a corpus needs -codec: %w", err)
+	}
+
+	titles, err := predict.ReadCorpus(opts.codec, cmp.Or(opts.preset, codec.DefaultPreset), path)
+	if err != nil {
+		return fmt.Errorf("read corpus: %w", err)
+	}
+
+	if len(titles) == 0 {
+		return fmt.Errorf("%s: %w", path, ErrNoGrid)
+	}
+
+	fmt.Fprintf(w, "== %s: %d titles (%s, top VMAF %.0f, bias %+.2f, noise %.2f)\n", path, len(titles), opts.codec, opts.topVMAF, opts.bias, opts.noise)
+
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', tabwriter.AlignRight)
+	fmt.Fprintln(tw, summaryHead)
+
+	for _, mode := range opts.probing {
+		summaries := make([]summary, len(titles))
+
+		for i, title := range titles {
+			if summaries[i], err = replayMode(w, titleGrid(title), mode, opts); err != nil {
+				return fmt.Errorf("%s: %w", title.Name, err)
+			}
+		}
+
+		average(summaries).write(tw, mode)
+	}
+
+	return tw.Flush() //nolint:wrapcheck // a write to w
+}
+
+// titleGrid is the grid of a title of a corpus, over its whole excerpt.
+func titleGrid(
+	title predict.Title,
+) *grid {
+	g := &grid{codec: title.Codec, width: map[int]int{}, points: map[int][]point{}}
+	for _, p := range title.Points {
+		g.add(p.Width, p.Height, p.CRF, stats.Mean(p.Bitrate), stats.Mean(p.VMAF))
+	}
+
+	g.index()
+
+	return g
+}
+
 // summary averages the checks of the replays of one mode.
 type summary struct {
-	encodes, meanOverhead, worstOverhead, topVMAF, offOptimum, unchecked float64
+	encodes, meanOverhead, worstOverhead, topVMAF, prediction, offOptimum, unchecked float64
+}
+
+// summaryHead names the columns summary.write fills.
+const summaryHead = "probing\tencodes\tmean overhead\tworst overhead\ttop VMAF\toff prediction\toff-optimum rungs\toutside the grid\t"
+
+func (s summary) write(
+	w io.Writer,
+	mode ladder.Probing,
+) {
+	fmt.Fprintf(w, "%s\t%.2f\t%+.1f%%\t%+.1f%%\t%.2f\t%.2f\t%.1f\t%.1f\t\n",
+		mode, s.encodes, 100*s.meanOverhead, 100*s.worstOverhead, s.topVMAF, s.prediction, s.offOptimum, s.unchecked)
+}
+
+// average is the mean of the summaries of several titles.
+func average(
+	all []summary,
+) summary {
+	var (
+		out  summary
+		tops []float64
+	)
+
+	n := float64(len(all))
+	for _, s := range all {
+		out.encodes += s.encodes / n
+		out.meanOverhead += s.meanOverhead / n
+		out.worstOverhead += s.worstOverhead / n
+
+		// A top rung outside the grid has no quality to average.
+		if s.topVMAF > 0 {
+			tops = append(tops, s.topVMAF)
+		}
+
+		out.prediction += s.prediction / n
+		out.offOptimum += s.offOptimum / n
+		out.unchecked += s.unchecked / n
+	}
+
+	out.topVMAF = stats.Mean(tops)
+
+	return out
 }
 
 // replayMode builds opts.runs ladders in mode and averages their checks.
@@ -168,9 +275,9 @@ func replayMode(
 	mode ladder.Probing,
 	opts options,
 ) (summary, error) {
-	var s summary
+	replays := make([]summary, opts.runs)
 
-	for run := range opts.runs {
+	for run := range replays {
 		lab := newLab(g, opts.bias, opts.noise, uint64(run+1))
 		engine := ladder.NewEngine(lab, lab, lab)
 
@@ -187,17 +294,13 @@ func replayMode(
 		}
 
 		c := g.check(res.Rungs)
-		s.encodes += float64(lab.encodes)
-		s.meanOverhead += c.meanOverhead
-		s.worstOverhead += c.worstOverhead
-		s.topVMAF += c.topVMAF
-		s.offOptimum += float64(c.offOptimum)
-		s.unchecked += float64(c.unchecked)
+		replays[run] = summary{
+			encodes: float64(lab.encodes), meanOverhead: c.meanOverhead, worstOverhead: c.worstOverhead,
+			topVMAF: c.topVMAF, prediction: c.prediction, offOptimum: float64(c.offOptimum), unchecked: float64(c.unchecked),
+		}
 	}
 
-	n := float64(opts.runs)
-
-	return summary{s.encodes / n, s.meanOverhead / n, s.worstOverhead / n, s.topVMAF / n, s.offOptimum / n, s.unchecked / n}, nil
+	return average(replays), nil
 }
 
 // point is one grid measurement.
@@ -210,6 +313,25 @@ type grid struct {
 	codec  string
 	width  map[int]int
 	points map[int][]point
+	// curves read the points of each height as the ladder does: straight
+	// lines between them would be under the encodes they stand for.
+	curves map[int]ladder.Curve
+}
+
+// index sorts the points and draws their curves, once they are all added.
+func (g *grid) index() {
+	g.curves = map[int]ladder.Curve{}
+
+	for h, points := range g.points {
+		slices.SortFunc(points, func(a, b point) int { return cmp.Compare(a.crf, b.crf) })
+
+		probes := make([]ladder.Probe, len(points))
+		for i, p := range points {
+			probes[i] = ladder.Probe{Width: g.width[h], Height: h, CRF: p.crf, Bitrate: int64(p.bitrate), VMAF: p.vmaf}
+		}
+
+		g.curves[h] = ladder.NewCurve(probes)
+	}
 }
 
 // cacheFile is ladderval's measurement cache.
@@ -244,9 +366,7 @@ func loadGrid(
 		return nil, err
 	}
 
-	for h := range g.points {
-		slices.SortFunc(g.points[h], func(a, b point) int { return cmpFloat(a.crf, b.crf) })
-	}
+	g.index()
 
 	if len(g.points) == 0 {
 		return nil, fmt.Errorf("%s: %w", path, ErrNoGrid)
@@ -304,8 +424,9 @@ func (g *grid) heights() []int {
 	return out
 }
 
-// at is the bitrate and VMAF of an encode at height and crf: linear in CRF
-// between grid points (log bitrate), extended along the edge segments.
+// at is the bitrate and VMAF of an encode at height and crf: the logarithm
+// of the bitrate is linear in CRF between grid points and the VMAF is read
+// there on the curve; both extend along the edge segments.
 func (g *grid) at(
 	height int,
 	crf float64,
@@ -323,6 +444,10 @@ func (g *grid) at(
 	a, b := ps[i-1], ps[i]
 	t := (crf - a.crf) / (b.crf - a.crf)
 	bitrate := math.Exp(math.Log(a.bitrate) + t*(math.Log(b.bitrate)-math.Log(a.bitrate)))
+
+	if v, ok := g.curves[height].VMAFAt(bitrate); ok {
+		return bitrate, v, nil
+	}
 
 	return bitrate, min(100, a.vmaf+t*(b.vmaf-a.vmaf)), nil
 }
@@ -342,18 +467,7 @@ func (g *grid) vmafAt(
 	height int,
 	bitrate float64,
 ) (float64, bool) {
-	ps := g.points[height]
-
-	for i := 1; i < len(ps); i++ {
-		hi, lo := ps[i-1], ps[i]
-		if bitrate <= hi.bitrate && bitrate >= lo.bitrate {
-			t := (math.Log(bitrate) - math.Log(lo.bitrate)) / (math.Log(hi.bitrate) - math.Log(lo.bitrate))
-
-			return lo.vmaf + t*(hi.vmaf-lo.vmaf), true
-		}
-	}
-
-	return 0, false
+	return g.curves[height].VMAFAt(bitrate)
 }
 
 // envelope is the best grid VMAF at bitrate over every height.
@@ -416,6 +530,9 @@ func (g *grid) describe(
 // checks are the rungs' distances to the grid's optimum.
 type checks struct {
 	meanOverhead, worstOverhead, topVMAF float64
+	// prediction is the mean distance of the rungs' VMAF to their
+	// predictions.
+	prediction float64
 	// offOptimum counts the rungs whose resolution is not the optimum's at
 	// their quality; unchecked those outside the grid, which cannot be
 	// placed on it.
@@ -447,6 +564,7 @@ func (g *grid) check(
 		need := g.bitrateFor(vmaf)
 		overhead := bitrate/need - 1
 		c.meanOverhead += overhead
+		c.prediction += math.Abs(vmaf - r.PredictedVMAF)
 		c.worstOverhead = max(c.worstOverhead, overhead)
 		checked++
 
@@ -456,6 +574,7 @@ func (g *grid) check(
 	}
 
 	c.meanOverhead /= float64(max(checked, 1))
+	c.prediction /= float64(max(checked, 1))
 
 	return c
 }
@@ -577,17 +696,4 @@ func (l *lab) Digest(
 	encode.DigestSpec,
 ) error {
 	return nil
-}
-
-func cmpFloat(
-	a, b float64,
-) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-
-	return 0
 }

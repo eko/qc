@@ -382,8 +382,8 @@ func (a *wizardAnswers) encodingFields(
 		huh.NewSelect[string]().
 			Title("Probe placement").
 			Options(
-				huh.NewOption("Fixed · three CRFs per resolution", "fixed"),
 				huh.NewOption("Adaptive · probes where the rungs are uncertain", "adaptive"),
+				huh.NewOption("Fixed · three CRFs per resolution", "fixed"),
 			).
 			Value(&a.Probing),
 		huh.NewInput().

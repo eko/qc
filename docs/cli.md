@@ -314,7 +314,7 @@ Loudness and defects of the audio tracks, decoded while the frames are
 | `--model-dir` | Homebrew/`/usr/local`/`/usr` model dirs | where model files are searched |
 | `--vmaf-bit-depth` | 0 (auto) | 8 or 10 |
 | `--workers` | 0 (half the CPUs) | clips scored concurrently |
-| `--metrics` | xpsnr,cambi,psnr | metrics measured on the frames VMAF decodes, each with its own CI: `xpsnr`, `cambi`, `psnr`, `psnr-hvs`, `ssim`, `ms-ssim`, `ciede2000`; `--metrics=` for VMAF only. The defaults add about 5% of CPU to an exact measurement of a 1080p video; `ms-ssim` and `ciede2000` cost several times VMAF |
+| `--metrics` | xpsnr,cambi,psnr | metrics measured on the frames VMAF decodes, each with its own CI: `xpsnr`, `cambi`, `psnr`, `psnr-hvs`, `ssim`, `ms-ssim`, `ciede2000`, `ssimulacra2` (an independent [second opinion](vmaf.md#ssimulacra2-a-second-opinion), SDR or `--hdr-metric tonemap`); `--metrics=` for VMAF only. The defaults add about 5% of CPU to an exact measurement of a 1080p video; `ssimulacra2`, `ms-ssim` and `ciede2000` cost several times VMAF |
 | `--av2-ctc` | off | add the AOM AV2 CTC set: PSNR Y/Cb/Cr and PSNR-YUV 14:1:1, PSNR-HVS, SSIM, MS-SSIM, CIEDE2000, CAMBI (MS-SSIM and CIEDE2000 cost 4× and 9× VMAF) |
 | `--devices` | none | also score the VMAF v1 model of `phone`, `tv`, `4k` (HFR variants above 30 fps); `4k` against a 1080p primary is a second pass at 2160p |
 | `--hdr-metric` | pq | VMAF on HDR (PQ/HLG) references: `pq` (on the HDR signal, fast, not HDR-calibrated) or `tonemap` (on an SDR BT.709 tone mapping of both videos, slower); HDR references always get wPSNR and ΔE ITP — see [HDR](hdr.md#4-vmaf-on-hdr) |
@@ -348,7 +348,7 @@ several (`-c h264,av1`); `qc run` takes one source.
 | `--parallel` | 2 | probe encodes run concurrently |
 | `--digest-duration` | 0 (40 s) | length of the digest, in seconds: the ladder is estimated on that much of the title, and costs in proportion to it; shared equally between several videos |
 | `--digest` | balanced | segments of the digest the ladder is estimated on: `balanced` (one per part of the title, each moved until the digest has the title's SI and TI), `top` (the most complex scenes, one per shot: the ladder of the demanding scenes, with their bitrates, not the title's) or `uniform` (evenly spaced, no analysis); for `balanced` and `top` a standalone `qc ladder` analyses the source first — see [digest](ladder.md#1-digest) |
-| `--probing` | fixed | probe placement: `fixed` (3 CRFs per resolution), `adaptive` (2 per resolution, then probes where the rungs and crossovers are least certain) `model` (a few encodes, the curves completed by `--ladder-model`) or `predicted` (no encode: `--ladder-model` predicts from the analysis of the digest; `--instant` adds `--digest uniform` and `--no-verify`) — see [probing](ladder.md#adaptive-probing) |
+| `--probing` | adaptive | probe placement: `adaptive` (2 CRFs per resolution, then probes where the rungs and crossovers are least certain), `fixed` (3 per resolution), `model` (a few encodes, the curves completed by `--ladder-model`, the default when one is given) or `predicted` (no encode: `--ladder-model` predicts from the analysis of the digest; `--instant` adds `--digest uniform` and `--no-verify`) — see [probing](ladder.md#adaptive-probing) |
 | `--ladder-model` | none | ladder models trained by `qc model train`, one per codec: implies `--probing model`. A few probes are measured and the model predicts the others; a model that does not cover the build (another codec or preset, a source of another height, other `--heights`, 10-bit or film grain) leaves fixed probing, and the report says why — see [model probing](ladder.md#probes-completed-by-a-model) |
 | `--instant` | off | with `--ladder-model`: predict the ladder from the analysis of the video, without any probe: a digest taken evenly (`--digest uniform`), its features, the model's prediction, no verification, no challenger probe (a rung past the CRFs of the model's grid is placed on what the model knows). About 4 s instead of minutes (its digest is 20 s long unless `--digest-duration` says another), for the accuracy the model's validation reports — see [instant ladders](ladder.md#from-the-analysis-alone---instant) |
 | `--no-encode` | off | with `--instant` or `--probing predicted`: describe the digest without encoding anything, from its frames and from the source's own encode, leaving out the two very fast encodes a prediction otherwise scores. About 2 s instead of 4, for about twice the error, reported with the ladder (2.2 against 1.2 VMAF on 40 titles). It never falls back on probes: without a model trained for it, it fails and says why |
@@ -356,7 +356,7 @@ several (`-c h264,av1`); `qc run` takes one source.
 | `--per-shot` | off | add a per-shot version of every rung: one CRF per shot at equal rate-quality slope, same pooled VMAF — see [per-shot](ladder.md#8-per-shot-rungs). The reports then show the per-shot ladder (every shot's CRF, bitrate and VMAF per rung) |
 | `--per-shot-resolution` | off | experimental, implies `--per-shot`: each shot also picks its resolution among the rung's and the neighbouring rung resolutions; renditions change resolution mid-stream — see [per-shot resolution](ladder.md#per-shot-resolution-experimental) |
 | `--film-grain` | off | AV1 only: `off`, `auto` (detect grain, calibrate the level) or a synthesis level `1`–`50`; fidelity is then scored against a denoised reference; cannot be combined with `--per-shot` on an AV1 ladder — see [film grain](ladder.md#9-film-grain-synthesis-av1) |
-| `--metrics`, `--av2-ctc`, `--devices` (ladder only; `run` shares the VMAF ones) | xpsnr,cambi,psnr | measured on the verification encodes of the rungs, next to VMAF: flags banding-limited rungs and rungs VMAF and XPSNR order differently — see [rung quality](ladder.md#rung-quality) |
+| `--metrics`, `--av2-ctc`, `--devices` (ladder only; `run` shares the VMAF ones) | xpsnr,cambi,psnr | measured on the verification encodes of the rungs, next to VMAF: flags banding-limited rungs and rungs VMAF orders differently from XPSNR or SSIMULACRA2 — see [rung quality](ladder.md#rung-quality) |
 | `--encode-ladder` | off | a folder: once built, the ladder is encoded on the whole title into `<folder>/<codec>/` (`01-1080p.mp4`, and `01-1080p-pershot.mp4` for per-shot rungs), each rendition then checked against the source; several videos get a folder each (`<folder>/<codec>/<video name>/`) — see [renditions](ladder.md#11-renditions) |
 | `--no-rendition-check` | off | skip the check of the renditions against the source (VMAF with its confidence interval, at the VMAF precision) |
 | `--energy-tolerance` | 0 | VMAF a rung may lose to energy, below `--step`: each rung keeps its bitrate at the lowest resolution within that much of the best; the report lists the rungs moved and the CPU saved — see [energy](ladder.md#13-energy) |
@@ -424,7 +424,7 @@ Paste the output of `qc version --check` in bug reports. See
   `qc run`): a single file with its style, script and font inline, no
   external request, so it opens offline and can be mailed or attached as is.
 
-  ![The HTML report of a qc run: verdict, key numbers, findings](assets/report.png)
+  ![The HTML report of a qc run: verdict, timeline, key numbers, findings](assets/report.png)
 
   - **Overview**: the title and its facts, then the **verdict** — *Pass*
     (no warning), *Needs attention* (warnings, none blocking) or *Fail* (a
@@ -433,18 +433,38 @@ Paste the output of `qc version --check` in bug reports. See
     the wrong primaries, matrix or bit depth, a ladder without rungs;
     integrated loudness off its target only needs attention, since the
     right target depends on the delivery) — with
-    the count of each kind. Then the key numbers as tiles (duration,
-    resolution, codec, bitrate, shots, camera, light, loudness, VMAF ± CI,
-    worst frame, rungs, banding): trends as sparklines (bitrate, loudness,
-    VMAF), VMAF on its 0–100 scale with the 75 and 90 marks, loudness as
-    its distance to the target.
+    the count of what to review.
+  - **Monitor**: a dark panel opens the page. For a video, a **timeline**
+    of lanes on one time axis: shots (as bright as their picture), black,
+    frozen, shaky and silent parts, bitrate, detail and motion, light of HDR
+    videos, loudness, keyframes; for a comparison, VMAF, every other metric
+    and the banded parts. Hover it to read every lane and every chart at that
+    instant; drag on it, or click a shot, to zoom all the time charts there;
+    *Show all* goes back. Keyboard: arrows move the playhead, Enter zooms on
+    the shot, Escape shows all. For a ladder, its **screens drawn to scale**
+    next to each rung's bitrate, VMAF, CRF and size per hour.
+  - **Key numbers**: duration, resolution, codec, bitrate, shots, camera,
+    light, loudness, VMAF ± CI, worst frame, rungs, banding; VMAF on its
+    0–100 scale with the 75 and 90 marks, loudness as its distance to the
+    target.
   - **Findings**, most severe first, filterable (blocking, warnings, notes,
     passed; passed checks folded), each linking to the section showing it.
-  - **Areas**: Video, Audio, Quality, one per ladder, Encoding — listed in a
+    Three or more that say the same thing (banding on every rung) are one
+    line, the others behind it.
+  - **Areas**: Video, Audio, File, Quality, Codecs, one per ladder, Encoding — listed in a
     sidebar (a scrolling bar on phones) that follows the reading and marks
     the sections with warnings. Sections collapse; methodology notes and
-    the encoding commands start collapsed; every section has a link to copy.
+    the reference material (probe encodes, how a ladder was built, encoding
+    commands) start collapsed; every section has a link to copy.
     Press `/` (or ⌘K / Ctrl+K) to jump to any section or finding.
+  - **Details**: the container and its streams (level, colour signalling,
+    HDR metadata, bits per pixel), the bitrate and score distributions, the
+    shots by detail and motion, black and frozen pictures, the worst moments
+    of an encode with every metric there, the reference and the encode side
+    by side; for a ladder, storage and delivery, the prediction against the
+    measures, the other metrics of the rungs, every probe, the settings and
+    the scenes; for several codecs, their ladders on one chart and their
+    bitrates at equal quality.
   - **Charts** (bitrate, frame sizes with keyframes, SI/TI, luma, light
     levels of HDR videos, camera motion, loudness, channel levels and phase
     of each audio track, VMAF, CAMBI, rate-quality, per-shot ladder):
@@ -463,8 +483,8 @@ Paste the output of `qc version --check` in bug reports. See
     step frame by frame (Shift ×10), `+`/`-` zoom, Escape resets.
   - **Timestamps** in findings, shot, defect and banding tables zoom the
     charts on their range and highlight it.
-  - Legend entries toggle their series; table columns sort; encoding
-    commands have copy buttons; the light/dark theme follows the system and
+  - Legend entries toggle their series; table columns sort and
+    tables copy as CSV; encoding commands have copy buttons; the light/dark theme follows the system and
     a toggle remembers the choice; motion is reduced when the system asks.
     Printing (or the print button) gives a clean A4 document: light theme,
     every section and note open, no controls.

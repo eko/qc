@@ -115,8 +115,16 @@ func TestBuildAdaptive(
 			},
 		},
 		{
-			name: "fixed mode reports its rounds",
+			name: "adaptive is the default",
 			opts: Options{Codec: "h264", SkipVerify: true},
+			check: func(t *testing.T, res *Result) {
+				assert.Equal(t, ProbingAdaptive, res.Probing.Mode)
+				assert.LessOrEqual(t, len(res.Probes), 14)
+			},
+		},
+		{
+			name: "fixed mode reports its rounds",
+			opts: Options{Codec: "h264", Probing: ProbingFixed, SkipVerify: true},
 			check: func(t *testing.T, res *Result) {
 				rounds := 1
 				if slices.ContainsFunc(res.Probes, func(p Probe) bool { return p.Extra }) {
@@ -127,7 +135,7 @@ func TestBuildAdaptive(
 				assert.Equal(t, ProbingReport{Mode: ProbingFixed, Rounds: rounds, Level: res.Probing.Level}, res.Probing)
 
 				for _, r := range res.Rungs {
-					assert.Zero(t, r.PredictionError, "linear interpolation has no error model")
+					assert.Zero(t, r.PredictionError, "interpolation has no error model")
 				}
 			},
 		},

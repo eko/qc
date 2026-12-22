@@ -110,6 +110,26 @@ func TestWithSignal(
 	}
 }
 
+// TestBuildHDRRefusesSDRMetrics checks that a metric defined on SDR is
+// refused before anything is encoded.
+func TestBuildHDRRefusesSDRMetrics(
+	t *testing.T,
+) {
+	source := sourceReport(1920, 1080, 10, 25, 60)
+	source.Info.Video[0].Color, source.Info.Video[0].HDR = hdr10Source.Color, hdr10Source.HDR
+
+	lab := newFakeLab(rateModel{}, source)
+	opts := Options{Codec: "hevc", Metrics: []string{quality.MetricSSIMULACRA2}}
+
+	_, err := labEngine(lab).Build(t.Context(), sourcePath, opts)
+	require.ErrorIs(t, err, quality.ErrMetricNeedsSDR)
+	assert.Empty(t, lab.params, "nothing encoded")
+
+	opts.HDRMetric = quality.HDRMetricToneMap
+	_, err = labEngine(lab).Build(t.Context(), sourcePath, opts)
+	require.NoError(t, err)
+}
+
 // TestBuildHDR builds the ladder of an HDR10 source: every encode is 10-bit
 // and carries the source's signal, and so does every command.
 func TestBuildHDR(

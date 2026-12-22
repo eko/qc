@@ -38,19 +38,23 @@ func ladderPage(
 
 	p := page{
 		Title: fmt.Sprintf("%s ladder · %s", r.Codec.Name, ladderSubject(r)),
-		Subtitle: fmt.Sprintf("%d rungs · digest of %d segments (%.1f%% of the %s%s) · %d probe encodes%s · %s",
-			len(r.Rungs), len(r.Digest.Segments), r.Digest.Share*100, ladderScope(r), samplingNote(r.Digest.Sampling), r.ProbeEncodes(), probingNote(r.Probing, len(r.Probes)-r.ProbeEncodes()), r.Elapsed.Std().Round(time.Second)),
+		Subtitle: fmt.Sprintf("%d rungs · digest of %s (%.1f%% of the %s%s) · %d probe encodes%s · %s",
+			len(r.Rungs), plural(len(r.Digest.Segments), "segment"), r.Digest.Share*100, ladderScope(r), samplingNote(r.Digest.Sampling), r.ProbeEncodes(), probingNote(r.Probing, len(r.Probes)-r.ProbeEncodes()), r.Elapsed.Std().Round(time.Second)),
 		Sections: slices.Concat([]section{{
 			Title:    "Rate / quality",
 			Subtitle: "probe encodes per resolution, their upper envelope and the selected rungs",
 			Charts:   []template.HTML{ladderChart(r)},
 			Table:    rungTable(r.Rungs),
-		}}, ladderExtras(r), []section{{
+		}}, ladderDetails(r), ladderExtras(r), ladderReference(r), []section{{
 			Title:     "Encoding commands",
 			Area:      areaEncoding,
 			Commands:  rungCommands(r.Rungs),
 			Collapsed: true,
 		}}),
+	}
+
+	if b := newBoard(r.Rungs); b != nil {
+		p.Monitor = &monitor{Title: "Rungs, screens drawn to scale", Board: b}
 	}
 
 	for i := range p.Sections {
@@ -60,6 +64,33 @@ func ladderPage(
 	}
 
 	return p
+}
+
+// ladderDetails are what every ladder tells about its rungs.
+func ladderDetails(
+	r *ladder.Result,
+) []section {
+	var out []section
+
+	for _, build := range []func(*ladder.Result) (section, bool){deliverySection, accuracySection, rungMetricsSection} {
+		if s, ok := build(r); ok {
+			out = append(out, s)
+		}
+	}
+
+	return out
+}
+
+// ladderReference says how the ladder was obtained.
+func ladderReference(
+	r *ladder.Result,
+) []section {
+	out := []section{settingsSection(r)}
+	if s, ok := probesSection(r); ok {
+		out = append(out, s)
+	}
+
+	return out
 }
 
 // ladderSubject names what the ladder is for: its source, or the first
@@ -348,6 +379,12 @@ func grainTable(
 	return t
 }
 
+// curveSamples is the number of points a rate-quality curve is drawn with.
+const curveSamples = 60
+
+// hullSamples is the number of points of their envelope.
+const hullSamples = 200
+
 // ladderChart plots probe curves per resolution, the envelope and the rungs.
 func ladderChart(
 	r *ladder.Result,
@@ -363,7 +400,10 @@ func ladderChart(
 	heights := slices.Sorted(maps.Keys(byHeight))
 	slices.Reverse(heights)
 
-	var curves, markers []svg.Series
+	var (
+		curves, markers []svg.Series
+		drawn           []ladder.Curve
+	)
 
 	for i, h := range heights {
 		probes := byHeight[h]
@@ -377,13 +417,23 @@ func ladderChart(
 			samples.Details = append(samples.Details, probeDetail(pr))
 		}
 
-		curves = append(curves, svg.Series{Name: name, Color: color, Points: samples.Points(), NoTip: true})
+		curve := ladder.NewCurve(probes)
+		drawn = append(drawn, curve)
+		curves = append(curves, svg.Series{Name: name, Color: color, Points: curve.Points(curveSamples), NoTip: true})
 		markers = append(markers, svg.Series{Name: name + " probe", Key: name, Color: color, Samples: samples, Markers: true, NoLegend: true, Digits: 2})
 	}
 
-	hull := make([][2]float64, len(r.Hull))
-	for i, h := range r.Hull {
-		hull[i] = [2]float64{float64(h.Bitrate), h.VMAF}
+	// The envelope of the curves drawn: adaptive probing reads its own on
+	// straight lines, which would run under them.
+	envelope := ladder.Envelope(drawn, hullSamples)
+	hull := make([][2]float64, len(envelope))
+	best := 0.0
+
+	for i, h := range envelope {
+		// The curve of a resolution may end under a higher bitrate: what it
+		// reached stays within reach.
+		best = max(best, h.VMAF)
+		hull[i] = [2]float64{float64(h.Bitrate), best}
 	}
 
 	rungs, measured := rungSeries(r.Rungs)
@@ -613,7 +663,7 @@ func probingNote(
 	}
 
 	if p.Challengers > 0 {
-		parts = append(parts, fmt.Sprintf("%d challenger probes", p.Challengers))
+		parts = append(parts, plural(p.Challengers, "challenger probe"))
 	}
 
 	if len(parts) == 0 {
@@ -648,8 +698,8 @@ func ladderCards(
 	if n := len(r.Rungs); n > 0 {
 		top, bottom := r.Rungs[0], r.Rungs[n-1]
 		cards = append(cards,
-			card{Label: "Top rung", Value: bitrateLabel(float64(top.Bitrate)), Detail: rungLabel(top), Tone: vmafTone(top.PredictedVMAF), Meter: vmafMeter(top.PredictedVMAF)},
-			card{Label: "Bottom rung", Value: bitrateLabel(float64(bottom.Bitrate)), Detail: rungLabel(bottom)},
+			card{Label: "Top rung", Value: bitrateLabel(float64(rungBitrate(top))), Detail: rungLabel(top), Tone: vmafTone(rungVMAF(top)), Meter: vmafMeter(rungVMAF(top))},
+			card{Label: "Bottom rung", Value: bitrateLabel(float64(rungBitrate(bottom))), Detail: rungLabel(bottom)},
 		)
 	}
 
@@ -692,7 +742,19 @@ func presetLabel(
 func rungLabel(
 	r ladder.Rung,
 ) string {
-	return fmt.Sprintf("%d×%d · VMAF %.1f · CRF %.1f", r.Width, r.Height, r.PredictedVMAF, r.CRF)
+	return fmt.Sprintf("%d×%d · VMAF %.1f · CRF %.1f", r.Width, r.Height, rungVMAF(r), r.CRF)
+}
+
+// rungVMAF is the quality of rung r: measured when it was verified,
+// predicted otherwise.
+func rungVMAF(
+	r ladder.Rung,
+) float64 {
+	if r.Measured != nil {
+		return r.Measured.VMAF
+	}
+
+	return r.PredictedVMAF
 }
 
 // energySection tells what encoding each rung on the whole title costs,
@@ -708,6 +770,7 @@ func energySection(
 	s := section{
 		Title:    "Energy",
 		Subtitle: "encoding each rung on the whole title, from the CPU time of its encode of the digest",
+		Charts:   energyBars(r),
 		Table:    &table{Head: []string{"Rung", "Resolution", "Bitrate", "Encode (whole title)", "Basis"}},
 		Method: []string{
 			"qc measures the CPU time of every encode of the digest (user and system time of the encoder process) and scales it to the " +

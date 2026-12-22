@@ -74,7 +74,7 @@ func TestProbingNote(
 		{
 			name: "model not validated, with challengers",
 			in:   ladder.ProbingReport{Mode: ladder.ProbingModel, Rounds: 2, Challengers: 1, Model: &ladder.ModelProbing{Titles: 1}}, predicted: 35,
-			want: " (35 more predicted by a model of 1 titles, 1 challenger probes)",
+			want: " (35 more predicted by a model of 1 titles, 1 challenger probe)",
 		},
 		{
 			name: "model not used",

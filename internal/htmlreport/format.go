@@ -67,6 +67,24 @@ func nonEmpty(
 	return out
 }
 
+// heading starts a column title with a capital, unless its first letter is a
+// symbol: wPSNR and ΔE keep theirs.
+func heading(
+	s string,
+) string {
+	if len(s) < 2 || !isLower(s[0]) || !isLower(s[1]) {
+		return s
+	}
+
+	return capitalize(s)
+}
+
+func isLower(
+	b byte,
+) bool {
+	return b >= 'a' && b <= 'z'
+}
+
 func plural(
 	n int,
 	word string,

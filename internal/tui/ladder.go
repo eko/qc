@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"cmp"
 	"fmt"
 	"io"
 	"maps"
@@ -502,8 +501,8 @@ type envelopeLine struct {
 	probes bool
 }
 
-// envelopeLines cuts the curve of each resolution, VMAF linear in the
-// logarithm of the bitrate between probes as the ladder reads it, sampled
+// envelopeLines cuts the curve of each resolution, as the ladder reads it
+// between the probes, sampled
 // samples times from lo to hi (the range of the probes when hi is not
 // above lo), into stretches on the upper envelope and under it: those
 // under first, then those on it, then the measured probes, the order they
@@ -616,16 +615,20 @@ func curveRuns(
 	return runs
 }
 
+// curveSamples is the number of points a curve is drawn with.
+const curveSamples = 200
+
 // probeCurves are the curves of the probes, one per resolution, highest
-// first: log bitrate and VMAF, by growing bitrate.
+// first: log bitrate and VMAF, by growing bitrate, sampled as the ladder
+// reads them (ladder.Curve).
 func probeCurves(
 	probes []ladder.Probe,
 ) ([][][2]float64, []int) {
-	byHeight := map[int][][2]float64{}
+	byHeight := map[int][]ladder.Probe{}
 
 	for _, p := range probes {
 		if p.Bitrate > 0 {
-			byHeight[p.Height] = append(byHeight[p.Height], [2]float64{math.Log(float64(p.Bitrate)), p.VMAF})
+			byHeight[p.Height] = append(byHeight[p.Height], p)
 		}
 	}
 
@@ -634,8 +637,10 @@ func probeCurves(
 
 	curves := make([][][2]float64, len(heights))
 	for i, h := range heights {
-		curves[i] = byHeight[h]
-		slices.SortFunc(curves[i], func(a, b [2]float64) int { return cmp.Compare(a[0], b[0]) })
+		curves[i] = ladder.NewCurve(byHeight[h]).Points(curveSamples)
+		for k := range curves[i] {
+			curves[i][k][0] = math.Log(curves[i][k][0])
+		}
 	}
 
 	return curves, heights

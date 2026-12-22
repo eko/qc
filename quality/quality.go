@@ -372,10 +372,11 @@ type run struct {
 	modelSeries []string
 	// aliases are the series of devices whose model is the primary one.
 	aliases []string
-	// extractors and xpsnr are the metrics measured with VMAF; series
-	// lists their series in report order.
-	extractors []vmaf.Extractor
-	xpsnr      bool
+	// extractors, xpsnr and ssimulacra2 are the metrics measured with VMAF;
+	// series lists their series in report order.
+	extractors  []vmaf.Extractor
+	xpsnr       bool
+	ssimulacra2 bool
 	// hdr measures the HDR metrics on the scored frames; toneMap decodes
 	// them tone mapped to SDR (HDRMetricToneMap), and hdrPass measures the
 	// HDR metrics in a second pass on the HDR frames then.

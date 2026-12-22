@@ -35,9 +35,9 @@ func ExampleParseMetrics() {
 	metrics, err := quality.ParseMetrics([]string{"XPSNR", "cambi"})
 	fmt.Println(metrics, err)
 
-	_, err = quality.ParseMetrics([]string{"ssimulacra2"})
+	_, err = quality.ParseMetrics([]string{"butteraugli"})
 	fmt.Println(err)
 	// Output:
 	// [xpsnr cambi] <nil>
-	// unknown metric "ssimulacra2" (supported: vmaf, xpsnr, cambi, psnr, psnr-hvs, ssim, ms-ssim, ciede2000)
+	// unknown metric "butteraugli" (supported: vmaf, xpsnr, cambi, psnr, psnr-hvs, ssim, ms-ssim, ciede2000, ssimulacra2)
 }

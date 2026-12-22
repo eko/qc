@@ -200,8 +200,8 @@ value.
 
 ### Adaptive probing
 
-`--probing adaptive` replaces the fixed design with probes placed where they
-reduce the uncertainty of the ladder:
+The default. Instead of the fixed design (`--probing fixed`), probes are
+placed where they reduce the uncertainty of the ladder:
 
 1. **Initial design**: the lowest and highest probe CRFs at every resolution
    (10 encodes for a 1080p source instead of 15). They give each curve its
@@ -241,9 +241,11 @@ scoring more frames. The half-width reported with each rung
 of the probes, taken as independent: with common random numbers it is
 pessimistic.
 
-Adaptive probing is **opt-in**: on real titles it was more accurate at one
-probe fewer, but calibrations occasionally cancelled the saving (see
-[validation](validation.md#adaptive-probing)).
+Over 40 titles it needs 6 to 13% fewer encodes than the fixed design, and
+its top rung reaches the target where the fixed one, which extends a curve
+once, stops short of it (AV1). It is **not faster on the clock**: the encodes
+it adds are the slow ones, at low CRFs, and it waits for each batch
+([validation](validation.md#adaptive-probing)).
 
 ### Faster probes at another preset
 
@@ -543,8 +545,16 @@ top rung needs one, a correction encode: 10–30% more time on that title.
 ## 3. Rate-quality curves
 
 For each resolution, the probes give points (bitrate, VMAF, CRF). The curve
-is **piecewise linear in log(bitrate)**:
+is a **monotone cubic in log(bitrate)** through them (PCHIP, Fritsch and
+Butland's slopes):
 
+- It bends with the probes and never overshoots them. Straight lines, which
+  qc used until then, run under a concave curve: read at 399 encodes lying
+  between the default probes of 40 titles, they were **0.83 VMAF too low**
+  on average with x264, in the same direction every time, and 0.29 with
+  SVT-AV1. The cubic is within 0.15 and 0.10, without a bias worth
+  correcting and without one more encode
+  ([validation](validation.md#curves-between-the-probes-corpusval)).
 - VMAF is made **non-decreasing** by isotonic regression (pool adjacent
   violators): close probes can be inverted by measurement noise, and a
   non-monotone curve would break the rung search.
@@ -661,9 +671,10 @@ report adds a *Rung quality* table and two checks:
   the **source's**: when at least half of the banded frames are banded in
   the source too (CAMBI on the digest at those frames), the finding says so,
   and that only debanding the source removes it.
-- **VMAF and XPSNR disagreeing**: VMAF scores a rung at least 2 points above
-  another while XPSNR scores it at least 0.5 dB below, beyond the sampling
-  noise of either. It usually points at a resolution trade-off VMAF rewards
+- **VMAF and another metric disagreeing**: VMAF scores a rung at least 2
+  points above another while XPSNR scores it at least 0.5 dB below, or
+  SSIMULACRA2 (`--metrics xpsnr,cambi,ssimulacra2`) at least 2 points below,
+  beyond the sampling noise of either. It usually points at a resolution trade-off VMAF rewards
   more than pixel fidelity (upscaled low resolutions, sharpening) and is
   worth a look before trusting the ladder's order.
 

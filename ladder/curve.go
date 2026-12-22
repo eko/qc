@@ -29,15 +29,19 @@ type Probe struct {
 	EncodeCPU float64 `json:"encodeCpu,omitempty"`
 }
 
-// Curve is the rate-quality curve of one resolution: VMAF and CRF as
-// piecewise-linear functions of log bitrate between probes. VMAF is made
-// non-decreasing (measurement noise can invert close probes).
+// Curve is the rate-quality curve of one resolution, in log bitrate: VMAF as
+// a monotone cubic through the probes (see monotoneSlopes), CRF piecewise
+// linear between them. VMAF is made non-decreasing (measurement noise can
+// invert close probes).
 type Curve struct {
 	Width  int
 	Height int
 	logR   []float64
 	vmaf   []float64
 	crf    []float64
+	// slopes is dVMAF/dlogR at each point; without them VMAF is linear
+	// between points, which is enough for a curve sampled densely.
+	slopes []float64
 	// halfWidth is the measurement half-width of each probe.
 	halfWidth []float64
 }
@@ -66,8 +70,34 @@ func NewCurve(
 	}
 
 	c.vmaf = isotonic(c.vmaf)
+	c.slopes = monotoneSlopes(c.logR, c.vmaf)
 
 	return c
+}
+
+// Points samples the curve at n log-spaced bitrates over its probes:
+// (bitrate, VMAF) pairs, to draw it as the ladder reads it. A curve of a
+// single probe has one.
+func (c Curve) Points(
+	n int,
+) [][2]float64 {
+	if len(c.logR) == 0 {
+		return nil
+	}
+
+	lo, hi := c.logR[0], c.logR[len(c.logR)-1]
+	if lo == hi || n < 2 {
+		return [][2]float64{{math.Exp(lo), c.vmaf[0]}}
+	}
+
+	out := make([][2]float64, n)
+	for i := range out {
+		x := min(lo+(hi-lo)*float64(i)/float64(n-1), hi)
+		v, _ := c.at(x)
+		out[i] = [2]float64{math.Exp(x), v}
+	}
+
+	return out
 }
 
 // Range returns the bitrates spanned by the probes.
@@ -84,7 +114,36 @@ func (c Curve) Range() (lo, hi float64) {
 func (c Curve) VMAFAt(
 	bitrate float64,
 ) (float64, bool) {
-	return interpolate(c.logR, c.vmaf, math.Log(bitrate), false)
+	return c.at(math.Log(bitrate))
+}
+
+// at is VMAFAt at log bitrate x.
+func (c Curve) at(
+	x float64,
+) (float64, bool) {
+	v, ok := interpolate(c.logR, c.vmaf, x, false)
+	if !ok || len(c.slopes) == 0 {
+		return v, ok
+	}
+
+	i, _ := slices.BinarySearch(c.logR, x)
+	if i == 0 || c.logR[i] == c.logR[i-1] {
+		return v, true
+	}
+
+	return c.hermite(i-1, (x-c.logR[i-1])/(c.logR[i]-c.logR[i-1])), true
+}
+
+// hermite is the cubic of the segment from point i, at the fraction t of it.
+func (c Curve) hermite(
+	i int,
+	t float64,
+) float64 {
+	h := c.logR[i+1] - c.logR[i]
+	t2, t3 := t*t, t*t*t
+
+	return (2*t3-3*t2+1)*c.vmaf[i] + (t3-2*t2+t)*h*c.slopes[i] +
+		(3*t2-2*t3)*c.vmaf[i+1] + (t3-t2)*h*c.slopes[i+1]
 }
 
 // extendedVMAF is VMAFAt, extended past the probes along the edge
@@ -139,9 +198,35 @@ func (c Curve) BitrateFor(
 	}
 
 	a, b := i-1, i
-	t := (vmaf - c.vmaf[a]) / (c.vmaf[b] - c.vmaf[a])
+	t := c.fraction(a, vmaf)
 
 	return math.Exp(c.logR[a] + t*(c.logR[b]-c.logR[a])), true
+}
+
+// inverseSteps halves a segment down to 1e-12 of its length.
+const inverseSteps = 40
+
+// fraction is where, in the segment from point a, the curve reaches vmaf,
+// which lies between those of its two ends.
+func (c Curve) fraction(
+	a int,
+	vmaf float64,
+) float64 {
+	if len(c.slopes) == 0 {
+		return (vmaf - c.vmaf[a]) / (c.vmaf[a+1] - c.vmaf[a])
+	}
+
+	lo, hi := 0.0, 1.0
+
+	for range inverseSteps {
+		if mid := (lo + hi) / 2; c.hermite(a, mid) < vmaf {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+
+	return hi
 }
 
 // extrapolate continues the first (low) or last segment whose quality
@@ -233,6 +318,63 @@ func interpolate(
 	}
 
 	return y0 + (y1-y0)*(x-x0)/(x1-x0), true
+}
+
+// monotoneSlopes returns the slopes at the points of the monotone cubic
+// through ys (Fritsch and Butland's harmonic means, one-sided parabolas at
+// the ends): it bends with the points and never overshoots them, so a
+// non-decreasing ys gives a non-decreasing curve.
+//
+// Rate-quality curves are concave in log bitrate, and a chord runs under
+// them: on 40 titles, reading the points between the default probes on
+// straight lines came out 0.83 VMAF too low on average with x264 and 0.29
+// with SVT-AV1, on this cubic 0.00 and 0.04 (docs/validation.md).
+func monotoneSlopes(
+	xs, ys []float64,
+) []float64 {
+	n := len(xs)
+	if n < 2 {
+		return nil
+	}
+
+	width, chord := make([]float64, n-1), make([]float64, n-1)
+	for i := range chord {
+		if width[i] = xs[i+1] - xs[i]; width[i] > 0 {
+			chord[i] = (ys[i+1] - ys[i]) / width[i]
+		}
+	}
+
+	if n == 2 {
+		return []float64{chord[0], chord[0]}
+	}
+
+	slopes := make([]float64, n)
+	slopes[0] = endSlope(width[0], width[1], chord[0], chord[1])
+	slopes[n-1] = endSlope(width[n-2], width[n-3], chord[n-2], chord[n-3])
+
+	for i := 1; i < n-1; i++ {
+		if chord[i-1] > 0 && chord[i] > 0 {
+			before, after := 2*width[i]+width[i-1], width[i]+2*width[i-1]
+			slopes[i] = (before + after) / (before/chord[i-1] + after/chord[i])
+		}
+	}
+
+	return slopes
+}
+
+// endSlope is the slope at an end of the curve of the parabola through its
+// three nearest points, whose segments are width and next wide with those
+// chords, kept within what leaves the end segment monotone.
+func endSlope(
+	width, next, chord, nextChord float64,
+) float64 {
+	if width+next == 0 {
+		return 0
+	}
+
+	slope := ((2*width+next)*chord - width*nextChord) / (width + next)
+
+	return min(max(slope, 0), 3*chord)
 }
 
 // isotonic returns the closest non-decreasing sequence (pool adjacent

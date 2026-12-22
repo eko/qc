@@ -111,8 +111,18 @@ func hdrClips(
 ) (ref, dist Input) {
 	t.Helper()
 
+	return hdrClipsOf(t, 1.2)
+}
+
+// hdrClipsOf is hdrClips over a number of seconds.
+func hdrClipsOf(
+	t *testing.T,
+	seconds float64,
+) (ref, dist Input) {
+	t.Helper()
+
 	c := testutil.HDRClip(media.TransferPQ)
-	c.Seconds, c.GOP = 1.2, 10
+	c.Seconds, c.GOP = seconds, 10
 
 	base := c.Args
 	c.Name, c.Args = "ref.mp4", append(slices.Clone(base), "-crf", "4")
@@ -199,6 +209,36 @@ func TestMeasureHDR(
 			assert.Equal(t, testCase.wantHDR, ok)
 			testCase.check(t, res)
 		})
+	}
+}
+
+// TestMeasureHDRNeedsSDR checks that a metric defined on SDR is refused on
+// the PQ signal rather than measured wrong, and measured once tone-mapped.
+func TestMeasureHDRNeedsSDR(
+	t *testing.T,
+) {
+	ref, dist := hdrClipsOf(t, 0.12)
+	opts := Options{Model: testModel, Exact: true, Metrics: []string{MetricSSIMULACRA2}}
+
+	_, err := measureWithin(t, decodedMeter(), ref, dist, opts)
+	require.ErrorIs(t, err, ErrMetricNeedsSDR)
+
+	opts.HDRMetric = HDRMetricToneMap
+
+	for name, want := range map[string]struct {
+		dist     Input
+		low, top float64
+	}{
+		"itself":    {dist: ref, low: 100, top: 100},
+		"an encode": {dist: dist, low: -200, top: 50},
+	} {
+		res, err := measureWithin(t, decodedMeter(), ref, want.dist, opts)
+		require.NoError(t, err, name)
+
+		got, ok := res.Metric(SeriesSSIMULACRA2)
+		require.True(t, ok, name)
+		assert.GreaterOrEqual(t, got.Mean, want.low, name)
+		assert.LessOrEqual(t, got.Mean, want.top, name)
 	}
 }
 

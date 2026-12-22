@@ -342,14 +342,7 @@ func audioCard(
 		return card{}, false
 	}
 
-	t := r.Audio.Tracks[0]
-	if i := r.Info.DefaultAudio(); i >= 0 {
-		for _, track := range r.Audio.Tracks {
-			if track.Stream == r.Info.Audio[i].Index {
-				t = track
-			}
-		}
-	}
+	t, _ := defaultTrack(r)
 
 	if t.Loudness.Integrated <= loudness.Floor {
 		return card{Label: "Loudness", Value: "silent", Detail: fmt.Sprintf("audio #%d", t.Stream), Tone: toneWarn}, true
@@ -370,4 +363,24 @@ func audioCard(
 	}
 
 	return c, true
+}
+
+// defaultTrack is the track a player picks: the default one, else the
+// first.
+func defaultTrack(
+	r *analysis.Report,
+) (*audio.Track, bool) {
+	if r.Audio == nil || len(r.Audio.Tracks) == 0 {
+		return nil, false
+	}
+
+	if i := r.Info.DefaultAudio(); i >= 0 {
+		for k := range r.Audio.Tracks {
+			if r.Audio.Tracks[k].Stream == r.Info.Audio[i].Index {
+				return &r.Audio.Tracks[k], true
+			}
+		}
+	}
+
+	return &r.Audio.Tracks[0], true
 }

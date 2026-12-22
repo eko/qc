@@ -93,5 +93,6 @@ cp "$bin" "$work/$name/qc"
 cp "$root/LICENSE" "$root/README.md" "$work/$name/"
 # libvmaf is linked in: its licence travels with it.
 cp "$work/vmaf/LICENSE" "$work/$name/LICENSE.libvmaf"
+cp "$root/quality/ssimulacra2/LICENSE" "$work/$name/LICENSE.ssimulacra2"
 tar -czf "$out/$name.tar.gz" -C "$work" "$name"
 echo "$out/$name.tar.gz"

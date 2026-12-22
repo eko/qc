@@ -55,11 +55,11 @@ func TestWizardAdvancedArgs(
 			},
 		},
 		{
-			name: "adaptive probing and AV1 film grain",
+			name: "fixed probing and AV1 film grain",
 			mutate: func(a *wizardAnswers) {
-				a.Advanced, a.Probing, a.FilmGrain = true, "adaptive", "auto"
+				a.Advanced, a.Probing, a.FilmGrain = true, "fixed", "auto"
 			},
-			want: []string{"in.mp4", "--codecs=av1", "--probing", "adaptive", "--film-grain", "auto", "--skip-analysis"},
+			want: []string{"in.mp4", "--codecs=av1", "--probing", "fixed", "--film-grain", "auto", "--skip-analysis"},
 		},
 		{
 			name: "energy tolerance and power per core",
@@ -92,7 +92,7 @@ func TestWizardAdvancedArgs(
 		{
 			name: "film grain only for AV1",
 			mutate: func(a *wizardAnswers) {
-				a.Advanced, a.Codecs, a.Probing, a.FilmGrain = true, []string{"h264"}, "fixed", "auto"
+				a.Advanced, a.Codecs, a.Probing, a.FilmGrain = true, []string{"h264"}, "adaptive", "auto"
 			},
 			want: []string{"in.mp4", "--codecs=h264", "--skip-analysis"},
 		},

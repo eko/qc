@@ -186,8 +186,9 @@ sudo install "qc_${VERSION}_${OS}_${ARCH}/qc" /usr/local/bin/
 qc version --check
 ```
 
-Each archive also holds the licences of qc and of libvmaf (BSD-2-Clause
-Patent), which the binary embeds.
+Each archive also holds the licences of qc, of libvmaf (BSD-2-Clause
+Patent), which the binary embeds, and of SSIMULACRA2 (BSD-3-Clause), which
+it ports.
 
 **macOS: the binary is not signed.** A binary downloaded by a browser is
 quarantined, and Gatekeeper refuses to open it ("cannot be opened because

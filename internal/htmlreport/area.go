@@ -13,6 +13,8 @@ type area struct {
 	Title    string
 	Subtitle string
 	Icon     string
+	// Monitor opens the area of a combined page: the screens of a ladder.
+	Monitor *monitor
 }
 
 // The areas of the report kinds; a ladder's area is named after its codec.

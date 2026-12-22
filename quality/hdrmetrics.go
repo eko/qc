@@ -3,6 +3,7 @@ package quality
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/eko/qc/media"
@@ -43,6 +44,22 @@ func ParseHDRMetric(
 	}
 
 	return HDRMetricPQ, fmt.Errorf("%w %q (supported: pq, tonemap)", ErrUnknownHDRMetric, s)
+}
+
+// CheckSDRMetrics tells whether metrics can be measured on video, its HDR
+// scored as metric says: ErrMetricNeedsSDR when one of them is defined on
+// SDR only. Callers with minutes of work before their first measurement
+// check it first.
+func CheckSDRMetrics(
+	video media.VideoStream,
+	metrics []string,
+	metric HDRMetric,
+) error {
+	if metric != HDRMetricToneMap && video.MeasurableHDR() && slices.Contains(metrics, MetricSSIMULACRA2) {
+		return fmt.Errorf("%s: %w", MetricSSIMULACRA2, ErrMetricNeedsSDR)
+	}
+
+	return nil
 }
 
 // Series of the HDR metrics, measured on PQ and HLG references (see

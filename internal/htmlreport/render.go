@@ -72,8 +72,10 @@ type section struct {
 	Subtitle string
 	// Area is the part of the report the section belongs to: consecutive
 	// sections of one area are listed under it.
-	Area   area
-	Stats  []stat
+	Area  area
+	Stats []stat
+	// Groups are lists of facts, side by side.
+	Groups []factGroup
 	Charts []template.HTML
 	Table  *table
 	// Notes say how this result was obtained (a fallback, a clamped
@@ -106,14 +108,26 @@ type table struct {
 	LinkCol int
 }
 
+// Narrow reports a table of a few columns: stretched over the page, its
+// rows would be hard to follow.
+func (t *table) Narrow() bool {
+	return len(t.Head) <= narrowColumns
+}
+
+// narrowColumns is the most columns of a narrow table.
+const narrowColumns = 4
+
 type page struct {
 	Title string
 	// Subtitle lists the facts of the title, " · " separated.
 	Subtitle  string
 	Generated string
 	// Kind names the report above its title.
-	Kind     string
-	Verdict  verdict
+	Kind    string
+	Verdict verdict
+	// Monitor opens the page: the timeline of the video, or the screens of
+	// the ladder.
+	Monitor  *monitor
 	Cards    []card
 	Findings []finding
 	Sections []section
@@ -144,6 +158,11 @@ func (p page) Meta() []string {
 // Issues are the warnings and notes, most severe first.
 func (p page) Issues() []finding {
 	return slices.DeleteFunc(slices.Clone(p.Findings), func(f finding) bool { return f.Level == findings.OK })
+}
+
+// Bundles are the issues, those saying the same thing gathered.
+func (p page) Bundles() []bundle {
+	return bundles(p.Issues())
 }
 
 // Passed are the checks that passed.

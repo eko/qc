@@ -101,6 +101,16 @@ func TestFFprobeReaderFake(
 			},
 		},
 		{
+			name: "packets before the cut are skipped",
+			lines: []string{
+				"pts_time=-0.04|dts_time=-0.04|size=90|flags=KD_", "pts_time=0|dts_time=0|size=10|flags=___", "pts_time=0.04|dts_time=0.04|size=20|flags=K__",
+			},
+			want: []media.Packet{
+				{Size: 10},
+				{PTS: 40 * time.Millisecond, DTS: 40 * time.Millisecond, Size: 20, Keyframe: true},
+			},
+		},
+		{
 			name:    "parse error",
 			lines:   []string{"pts_time=N/A|dts_time=N/A|size=1"},
 			wantErr: "read packets in.mp4: packet without timestamp",

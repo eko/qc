@@ -91,8 +91,10 @@ func TestComparisonExtras(
 		t.Run(testCase.name, func(t *testing.T) {
 			html := renderHTML(t, testCase.result)
 
-			assert.Equal(t, []string{"VMAF", "VMAF per device", "Metrics", "Banding"}, titles(html))
-			assert.Len(t, charts.FindAllString(html, -1), 2)
+			assert.Equal(t, []string{
+				"VMAF", "Worst moments", "Score distribution", "VMAF per device", "Metrics", "Banding", "Reference and encode",
+			}, titles(html))
+			assert.Len(t, charts.FindAllString(html, -1), 4)
 
 			for _, want := range testCase.want {
 				assert.Contains(t, html, want)

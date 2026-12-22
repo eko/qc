@@ -59,11 +59,12 @@ decisions than the "top 95 / step 6" heuristic**.
 | 1 | libvmaf feature set, AV2 CTC | Done: `--metrics`, `--av2-ctc`, banding findings | CAMBI free next to VMAF v1; CIs cover 92–96% |
 | 2 | XPSNR | Done: pure Go, `quality/xpsnr`; ranking check on ladder rungs | Matches ffmpeg within 10⁻⁴ dB; ~10% of VMAF's cost |
 | 3 | Device-aware VMAF | Done: `--devices phone,tv,4k`, on comparisons and rungs | Device CIs cover 94.9–95.9% |
-| 4 | Network-optimal ladder | Not started | |
+| 4 | Network-optimal ladder | Dropped: patents exist on this family of methods | |
 | 5 | Per-shot constant slope | Done, opt-in: `--per-shot` | −2 to −4% bitrate on short titles (60–100% of the per-shot optimum); not reliable on long titles yet |
-| 6 | Uncertainty-driven probing | Done, opt-in: `--probing adaptive` | Same or better accuracy; fixes AV1 low rungs (+1.94 → −0.05 VMAF from optimum); saves encodes on 1 title of 3 |
+| 6 | Uncertainty-driven probing | Done, default: `--probing adaptive` | 40 titles: 6 to 13% fewer encodes, AV1 top rung 94.0 → 94.9 for a target of 95; same time on the clock |
 | 7 | Grain-aware AV1 | Done, opt-in: `--film-grain auto` | Synthetic grain: top rung 104.6 → 5.8 Mb/s at equal fidelity; no real grainy title validated yet |
-| 8–10 | Second opinions and AI | Deferred | |
+| 8 | Second opinions | SSIMULACRA2 done, opt-in: `--metrics ssimulacra2`. ColorVideoVDP not embedded | SSIMULACRA2 within 0.02 of its reference tool, 3× VMAF. ColorVideoVDP needs PyTorch and about 4 s of CPU per 1080p frame: an [outside judge](validation.md#second-opinions-on-hdr-colorvideovdp), not a metric of every run |
+| 9–10 | No-reference and AI | Deferred | |
 | 11 | Content-aware digest | Done, default: `--digest balanced`; `--digest top` for the most complex scenes | Digest bitrate error about halved on a 10-minute title (4.7% against 8.9%; 2.6% against 12.1% at the default 40 s); VMAF level unchanged |
 | 12 | Probes completed by a model | Done, opt-in: `--ladder-model` (`qc model corpus`, `qc model train`) | Title never seen by the model: 4 to 10 probes instead of 30, same rung resolutions with 10, build 7 min 16 s → 2 min 47 s to 3 min 28 s; three titles only so far. `--instant` predicts from the analysis alone in ~4 s (~2 s with `--no-encode`, for twice the error): with three titles, VMAF within 1.2 and bitrate within 8% on average of a title never seen (most rungs right on two titles, CRFs 2 steps high under the two top rungs of the third); a larger corpus is what it needs |
 

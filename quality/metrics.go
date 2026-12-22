@@ -38,11 +38,17 @@ const (
 	// MetricCIEDE2000 is the CIEDE2000 colour difference (libvmaf), as a
 	// dB-like score: higher is better.
 	MetricCIEDE2000 = "ciede2000"
+	// MetricSSIMULACRA2 is SSIMULACRA 2.1 (package quality/ssimulacra2),
+	// computed in Go: a perceptual metric sharing nothing with VMAF, as a
+	// second opinion. SDR frames only: an HDR reference needs
+	// HDRMetricToneMap (ErrMetricNeedsSDR).
+	MetricSSIMULACRA2 = "ssimulacra2"
 )
 
 // metricNames lists the metric names, in report order.
 var metricNames = []string{
 	MetricVMAF, MetricXPSNR, MetricCAMBI, MetricPSNR, MetricPSNRHVS, MetricSSIM, MetricMSSSIM, MetricCIEDE2000,
+	MetricSSIMULACRA2,
 }
 
 // av2CTCMetrics is the metric set of the AOM AV2 common test conditions.
@@ -80,6 +86,7 @@ const (
 	SeriesSSIM        = "ssim"
 	SeriesMSSSIM      = "ms_ssim"
 	SeriesCIEDE2000   = "ciede2000"
+	SeriesSSIMULACRA2 = "ssimulacra2"
 	// seriesDevice prefixes the per-frame VMAF of a device ("vmaf_phone").
 	seriesDevice = "vmaf_"
 )
@@ -108,6 +115,9 @@ const (
 var (
 	// ErrUnknownMetric is returned for a metric name not in Metrics.
 	ErrUnknownMetric = errors.New("unknown metric")
+	// ErrMetricNeedsSDR is returned for a metric defined on SDR pictures
+	// only (MetricSSIMULACRA2) on an HDR reference scored as decoded.
+	ErrMetricNeedsSDR = errors.New("metric defined on SDR only: score HDR videos tone-mapped (HDR metric tonemap)")
 	// ErrUnknownDevice is returned for a device not in vmaf.Devices.
 	ErrUnknownDevice = errors.New("unknown device")
 )
@@ -183,7 +193,7 @@ func (s series) report(
 
 // headlineSeries are the series that sum a metric up in one number.
 var headlineSeries = []string{
-	SeriesXPSNRY, SeriesPSNRY, SeriesPSNRHVS, SeriesSSIM, SeriesMSSSIM, SeriesCIEDE2000, SeriesCAMBI,
+	SeriesXPSNRY, SeriesSSIMULACRA2, SeriesPSNRY, SeriesPSNRHVS, SeriesSSIM, SeriesMSSSIM, SeriesCIEDE2000, SeriesCAMBI,
 	SeriesWPSNRY, SeriesDeltaEITP,
 }
 
@@ -225,6 +235,8 @@ func metricSeries(
 			out = append(out, series{name: SeriesMSSSIM})
 		case MetricCIEDE2000:
 			out = append(out, series{name: SeriesCIEDE2000})
+		case MetricSSIMULACRA2:
+			out = append(out, series{name: SeriesSSIMULACRA2})
 		}
 	}
 
@@ -543,6 +555,7 @@ var seriesInfo = map[string]SeriesInfo{
 	SeriesSSIM:         {Label: "SSIM", Decimals: 4},
 	SeriesMSSSIM:       {Label: "MS-SSIM", Decimals: 4},
 	SeriesCIEDE2000:    {Label: "CIEDE2000", Unit: "dB", Decimals: 2},
+	SeriesSSIMULACRA2:  {Label: "SSIMULACRA2", Decimals: 1},
 	SeriesWPSNRY:       {Label: "wPSNR Y", Unit: "dB", Decimals: 2},
 	SeriesWPSNRCb:      {Label: "wPSNR Cb", Unit: "dB", Decimals: 2},
 	SeriesWPSNRCr:      {Label: "wPSNR Cr", Unit: "dB", Decimals: 2},
@@ -587,6 +600,19 @@ func (i SeriesInfo) Format(
 	v float64,
 ) string {
 	return strconv.FormatFloat(v, 'f', i.Decimals, 64)
+}
+
+// RanksLower words a disagreement of rank: "XPSNR ranks it lower (32.10 vs
+// 33.00 dB)".
+func (i SeriesInfo) RanksLower(
+	value, other float64,
+) string {
+	unit := ""
+	if i.Unit != "" {
+		unit = " " + i.Unit
+	}
+
+	return fmt.Sprintf("%s ranks it lower (%s vs %s%s)", strings.TrimSuffix(i.ShortLabel(), " Y"), i.Format(value), i.Format(other), unit)
 }
 
 // Metric returns the measurement of a series (e.g. SeriesXPSNRY), if it was
