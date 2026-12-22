@@ -9,6 +9,8 @@ The release notes of each GitHub release are taken from its section here
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-22
+
 ### Added
 
 - **SSIMULACRA2** (`--metrics ssimulacra2`), a perceptual metric independent
@@ -773,7 +775,8 @@ The packages of the first release, for Go programs that embed qc:
   `quality.Result.GPUSummary`, and package `nvidia` to check the GPU before
   a long run (`nvidia.Check`, `nvidia.Available`).
 
-[Unreleased]: https://github.com/eko/qc/compare/v1.4.1...HEAD
+[Unreleased]: https://github.com/eko/qc/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/eko/qc/compare/v1.4.1...v1.5.0
 [1.4.1]: https://github.com/eko/qc/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/eko/qc/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/eko/qc/compare/v1.2.1...v1.3.0
